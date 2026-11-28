@@ -16,6 +16,7 @@ from .models import Project, ProjectInvitation, ProjectMember
 @login_required
 def owner_create_project(request):
     if request.user.role != request.user.Role.OWNER:
+        messages.error(request, "Only project owners can create projects.")
         return redirect("dashboard")
 
     if request.method == "POST":
@@ -34,8 +35,13 @@ def owner_create_project(request):
 
 def _owned_project(request, pk):
     if request.user.role != request.user.Role.OWNER:
+        messages.error(request, "Only project owners can manage projects.")
         return None
-    return get_object_or_404(Project, pk=pk, owner=request.user)
+    return get_object_or_404(
+        Project.objects.select_related("owner"),
+        pk=pk,
+        owner=request.user,
+    )
 
 
 @login_required
@@ -165,6 +171,7 @@ def owner_generate_invite_code(request, pk):
 @login_required
 def member_join_project(request):
     if request.user.role != request.user.Role.MEMBER:
+        messages.error(request, "Only project members can join projects using an invite code.")
         return redirect("dashboard")
 
     if request.method == "POST":
@@ -207,6 +214,7 @@ def member_join_project(request):
 @login_required
 def member_invitations(request):
     if request.user.role != request.user.Role.MEMBER:
+        messages.error(request, "Only project members can view pending invitations.")
         return redirect("dashboard")
 
     pending_invitations = ProjectInvitation.objects.filter(
@@ -225,12 +233,17 @@ def member_invitations(request):
 @login_required
 @require_POST
 def respond_to_invitation(request, pk, response):
-    if response not in ("accept", "decline"):
+    if request.user.role != request.user.Role.MEMBER:
+        messages.error(request, "Only project members can respond to invitations.")
         return redirect("dashboard")
+
+    if response not in ("accept", "decline"):
+        messages.error(request, "Invalid invitation action.")
+        return redirect("member_invitations")
 
     with transaction.atomic():
         invitation = get_object_or_404(
-            ProjectInvitation.objects.select_for_update(),
+            ProjectInvitation.objects.select_for_update().select_related("project"),
             pk=pk,
             invitee=request.user,
             status=ProjectInvitation.Status.PENDING,
