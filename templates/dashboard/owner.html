@@ -10,7 +10,9 @@
                 <p class="intro">Create and manage your projects from one place.</p>
             </div>
         </div>
-        {% for message in messages %}<p class="message" role="status">{{ message }}</p>{% endfor %}
+        {% for message in messages %}
+            <p class="message{% if 'error' in message.tags %} error{% endif %}" role="{% if 'error' in message.tags %}alert{% else %}status{% endif %}">{{ message }}</p>
+        {% endfor %}
         <section class="panel" aria-labelledby="projects-title">
             <div class="page-heading">
                 <div>
