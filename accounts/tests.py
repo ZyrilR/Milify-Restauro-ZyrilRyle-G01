@@ -162,6 +162,36 @@ class RegistrationTests(TestCase):
         self.assertIn("Select a valid choice.", response.context["form"].errors["role"][0])
         self.assertFalse(User.objects.filter(username="newuser").exists())
 
+    def test_registration_rejects_case_insensitive_duplicate_email(self):
+        User.objects.create_user(
+            username="existing",
+            email="existing@example.com",
+            password=self.password,
+            full_name="Existing User",
+        )
+
+        response = self.client.post(
+            self.url,
+            self.registration_data(email="EXISTING@Example.COM"),
+        )
+
+        self.assertFormError(
+            response.context["form"],
+            "email",
+            "An account with this email address already exists.",
+        )
+        self.assertEqual(User.objects.count(), 1)
+
+    def test_registration_rejects_whitespace_only_full_name(self):
+        response = self.client.post(
+            self.url,
+            self.registration_data(full_name="   "),
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("full_name", response.context["form"].errors)
+        self.assertEqual(User.objects.count(), 0)
+
 
 class AuthenticationTests(TestCase):
     def setUp(self):
@@ -529,3 +559,38 @@ class ProfileViewTests(TestCase):
         self.assertEqual(self.other_user.full_name, "Other Profile User")
         self.assertEqual(self.other_user.email, "other-profile@example.com")
         self.assertEqual(self.other_user.username, "other-profile-user")
+
+    def test_profile_rejects_case_insensitive_duplicate_email(self):
+        self.client.force_login(self.user)
+
+        response = self.client.post(
+            self.url,
+            {
+                "full_name": "Updated Profile User",
+                "email": self.other_user.email.upper(),
+            },
+        )
+
+        self.assertFormError(
+            response.context["form"],
+            "email",
+            "An account with this email address already exists.",
+        )
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.email, "profile@example.com")
+
+    def test_profile_rejects_whitespace_only_full_name(self):
+        self.client.force_login(self.user)
+
+        response = self.client.post(
+            self.url,
+            {
+                "full_name": "    ",
+                "email": self.user.email,
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("full_name", response.context["form"].errors)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.full_name, "Profile User")
