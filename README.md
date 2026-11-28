@@ -29,9 +29,14 @@ Invite codes currently have no attempt limit. Add rate limiting or stronger code
    pip install -r requirements.txt
    ```
 
-3. Configure PostgreSQL/Supabase (optional for local development; without these settings, Django uses SQLite). Create `.env.local` in the repository root:
+3. Configure environment variables. Copy `.env.example` to `.env` (or `.env.local`) in the repository root and set your values:
 
    ```dotenv
+   SECRET_KEY=replace-with-a-long-random-secret-key
+   DEBUG=True
+   ALLOWED_HOSTS=127.0.0.1,localhost
+
+   # Optional PostgreSQL / Supabase configuration (omit to use local SQLite)
    POSTGRES_DB=postgres
    POSTGRES_USER=your_username
    POSTGRES_PASSWORD=your_database_password
@@ -39,7 +44,7 @@ Invite codes currently have no attempt limit. Add rate limiting or stronger code
    POSTGRES_PORT=5432
    ```
 
-   The same settings can be copied from `.env.example` and filled with your own database credentials. Keep `.env.local` private; do not commit credentials.
+   Keep `.env` and `.env.local` private; do not commit credentials. Set `DEBUG=False` to verify custom `404` and `500` error pages.
 
 4. Apply database migrations and start the development server:
 
@@ -50,8 +55,19 @@ Invite codes currently have no attempt limit. Add rate limiting or stronger code
 
    Visit <http://127.0.0.1:8000/> to register or log in. Django admin is at <http://127.0.0.1:8000/admin/>; create an administrator account with `python manage.py createsuperuser` if needed.
 
-## Tests
+## Running Automated Tests
+
+Activate your virtual environment and run the full Django test suite:
 
 ```powershell
 python manage.py test
 ```
+
+Run tests with verbose output or for a specific app:
+
+```powershell
+python manage.py test -v 2
+python manage.py test projects
+```
+
+Tests automatically run against an isolated local SQLite database, so they can be executed without external PostgreSQL credentials.

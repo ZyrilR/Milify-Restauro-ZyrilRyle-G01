@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+
+{% block title %}Page not found | Milify{% endblock %}
+
+{% block content %}
+<main class="workspace">
+    <section class="page-heading">
+        <div>
+            <h1>Page not found</h1>
+            <p class="intro">The page or project you requested does not exist, or you do not have access to it.</p>
+        </div>
+    </section>
+
+    <section class="panel">
+        <h2 class="panel-heading">Error 404</h2>
+        <p class="intro" style="margin-bottom: 24px;">Check the web address for typos, or return to your workspace to continue.</p>
+        {% if user.is_authenticated %}
+            <a class="button-link" href="{% url 'dashboard' %}">Back to workspace</a>
+        {% else %}
+            <a class="button-link" href="{% url 'login' %}">Go to log in</a>
+        {% endif %}
+    </section>
+</main>
+{% endblock %}
