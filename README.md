@@ -6,7 +6,7 @@ Milify is a Django-based project management system for students and small develo
 
 Project owners can create, view, update, and delete their own projects. They can invite registered Milify members by username or generate a six-character invite code to share. Invitations remain pending until the invited member accepts or declines; accepting creates a project membership. Members can review pending invitations and see projects they have joined on their dashboard.
 
-Invite codes currently have no attempt limit. Add rate limiting or stronger codes before exposing the application publicly.
+Invite code lookups are rate-limited to 5 failed attempts per 5 minutes per user account.
 
 ## Tech stack
 
