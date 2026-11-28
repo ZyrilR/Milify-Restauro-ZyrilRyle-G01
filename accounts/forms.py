@@ -26,6 +26,20 @@ class CustomUserCreationForm(UserCreationForm):
             },
         }
 
+    def clean_full_name(self):
+        full_name = self.cleaned_data["full_name"].strip()
+        if not full_name:
+            raise forms.ValidationError("Full name cannot be blank.")
+        return full_name
+
+    def clean_email(self):
+        email = self.cleaned_data["email"].strip().lower()
+        if CustomUser.objects.filter(email__iexact=email).exists():
+            raise forms.ValidationError(
+                "An account with this email address already exists."
+            )
+        return email
+
 
 class ProfileUpdateForm(forms.ModelForm):
     class Meta:
@@ -36,3 +50,21 @@ class ProfileUpdateForm(forms.ModelForm):
                 "unique": "An account with this email address already exists.",
             },
         }
+
+    def clean_full_name(self):
+        full_name = self.cleaned_data["full_name"].strip()
+        if not full_name:
+            raise forms.ValidationError("Full name cannot be blank.")
+        return full_name
+
+    def clean_email(self):
+        email = self.cleaned_data["email"].strip().lower()
+        if (
+            CustomUser.objects.filter(email__iexact=email)
+            .exclude(pk=self.instance.pk)
+            .exists()
+        ):
+            raise forms.ValidationError(
+                "An account with this email address already exists."
+            )
+        return email

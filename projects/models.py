@@ -1,9 +1,16 @@
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.validators import RegexValidator
 from django.db import models
 from django.db.models import Value
 from django.db.models.functions import Trim
 from django.db.models.lookups import GreaterThan
+
+
+INVITE_CODE_VALIDATOR = RegexValidator(
+    regex=r"^[A-Z0-9]{6}$",
+    message="Invite code must be six uppercase letters or digits.",
+)
 
 
 class Project(models.Model):
@@ -15,7 +22,13 @@ class Project(models.Model):
     )
     name = models.CharField(max_length=150)
     description = models.TextField(blank=True)
-    invite_code = models.CharField(max_length=6, unique=True, null=True, blank=True)
+    invite_code = models.CharField(
+        max_length=6,
+        unique=True,
+        null=True,
+        blank=True,
+        validators=[INVITE_CODE_VALIDATOR],
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -32,6 +45,8 @@ class Project(models.Model):
         super().clean()
         if self.name and not self.name.strip():
             raise ValidationError({"name": "Project name cannot be blank."})
+        if self.invite_code == "":
+            self.invite_code = None
 
     def save(self, *args, **kwargs):
         self.full_clean()
