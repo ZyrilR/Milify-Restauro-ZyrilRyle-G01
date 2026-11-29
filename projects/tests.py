@@ -1,8 +1,10 @@
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models.deletion import RestrictedError
-from django.test import TestCase
+from django.template.loader import render_to_string
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from .models import Project, ProjectInvitation, ProjectMember
@@ -285,6 +287,7 @@ class ProjectCRUDTests(TestCase):
 
 class ProjectInvitationFlowTests(TestCase):
     def setUp(self):
+        cache.clear()
         self.owner = User.objects.create_user(
             username="owner",
             email="owner@example.com",
@@ -541,3 +544,303 @@ class ProjectInvitationFlowTests(TestCase):
 
         self.assertContains(response, "That invite code is invalid.")
         self.assertFalse(ProjectInvitation.objects.exists())
+
+
+class ProjectHardeningTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.password = "MilifySafePass!42"
+        self.owner = User.objects.create_user(
+            username="hardening-owner",
+            email="hardening-owner@example.com",
+            full_name="Hardening Owner",
+            password=self.password,
+            role=User.Role.OWNER,
+        )
+        self.other_owner = User.objects.create_user(
+            username="hardening-other-owner",
+            email="hardening-other-owner@example.com",
+            full_name="Other Owner",
+            password=self.password,
+            role=User.Role.OWNER,
+        )
+        self.member = User.objects.create_user(
+            username="hardening-member",
+            email="hardening-member@example.com",
+            full_name="Hardening Member",
+            password=self.password,
+            role=User.Role.MEMBER,
+        )
+        self.project = Project.objects.create(
+            owner=self.owner,
+            name="Core Project",
+            description="Initial description",
+            invite_code="ZX98CV",
+        )
+        self.invitation = ProjectInvitation.objects.create(
+            project=self.project,
+            invited_by=self.owner,
+            invitee=self.member,
+        )
+
+    def tearDown(self):
+        cache.clear()
+
+    def test_all_core_project_views_require_login(self):
+        routes = [
+            ("get", reverse("owner_create_project")),
+            ("get", reverse("owner_project_detail", args=[self.project.pk])),
+            ("get", reverse("owner_edit_project", args=[self.project.pk])),
+            ("get", reverse("owner_delete_project", args=[self.project.pk])),
+            ("post", reverse("owner_invite_by_username", args=[self.project.pk])),
+            ("post", reverse("owner_generate_invite_code", args=[self.project.pk])),
+            ("get", reverse("member_join_project")),
+            ("get", reverse("member_invitations")),
+            (
+                "post",
+                reverse("respond_to_invitation", args=[self.invitation.pk, "accept"]),
+            ),
+        ]
+
+        login_url = reverse("login")
+        for method, url in routes:
+            with self.subTest(method=method, url=url):
+                response = getattr(self.client, method)(url)
+                self.assertRedirects(
+                    response,
+                    f"{login_url}?next={url}",
+                    fetch_redirect_response=False,
+                )
+
+    def test_root_url_redirects_anonymous_to_login_and_authenticated_to_dashboard(self):
+        anon_response = self.client.get("/", follow=True)
+        self.assertRedirects(
+            anon_response,
+            f"{reverse('login')}?next={reverse('dashboard')}",
+        )
+
+        self.client.force_login(self.owner)
+        owner_response = self.client.get("/", follow=True)
+        self.assertRedirects(owner_response, reverse("owner_dashboard"))
+
+    def test_owner_cannot_modify_or_invite_to_another_owners_project(self):
+        self.client.force_login(self.other_owner)
+
+        edit_response = self.client.post(
+            reverse("owner_edit_project", args=[self.project.pk]),
+            {"name": "Hijacked", "description": "Unauthorized edit"},
+        )
+        delete_response = self.client.post(
+            reverse("owner_delete_project", args=[self.project.pk]),
+        )
+        invite_response = self.client.post(
+            reverse("owner_invite_by_username", args=[self.project.pk]),
+            {"username": self.member.username},
+        )
+        code_response = self.client.post(
+            reverse("owner_generate_invite_code", args=[self.project.pk]),
+        )
+
+        self.assertEqual(edit_response.status_code, 404)
+        self.assertEqual(delete_response.status_code, 404)
+        self.assertEqual(invite_response.status_code, 404)
+        self.assertEqual(code_response.status_code, 404)
+
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.name, "Core Project")
+        self.assertEqual(self.project.invite_code, "ZX98CV")
+
+    def test_wrong_role_access_redirects_with_error_message(self):
+        self.client.force_login(self.member)
+        member_response = self.client.get(reverse("owner_create_project"), follow=True)
+        self.assertRedirects(member_response, reverse("member_dashboard"))
+        self.assertContains(member_response, "Only project owners can create projects.")
+        self.assertContains(member_response, 'class="message error"')
+
+        self.client.force_login(self.owner)
+        owner_respond = self.client.post(
+            reverse("respond_to_invitation", args=[self.invitation.pk, "accept"]),
+            follow=True,
+        )
+        self.assertRedirects(owner_respond, reverse("owner_dashboard"))
+        self.assertContains(
+            owner_respond,
+            "Only project members can respond to invitations.",
+        )
+        self.assertContains(owner_respond, 'class="message error"')
+
+    def test_post_only_mutation_endpoints_reject_get_requests(self):
+        self.client.force_login(self.owner)
+        for route in ("owner_invite_by_username", "owner_generate_invite_code"):
+            response = self.client.get(reverse(route, args=[self.project.pk]))
+            self.assertEqual(response.status_code, 405)
+
+        self.client.force_login(self.member)
+        respond_get = self.client.get(
+            reverse("respond_to_invitation", args=[self.invitation.pk, "accept"])
+        )
+        self.assertEqual(respond_get.status_code, 405)
+        self.assertEqual(self.client.get(reverse("logout")).status_code, 405)
+
+    def test_delete_project_get_shows_confirmation_without_deleting(self):
+        self.client.force_login(self.owner)
+
+        response = self.client.get(
+            reverse("owner_delete_project", args=[self.project.pk])
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "projects/project_confirm_delete.html")
+        self.assertTrue(Project.objects.filter(pk=self.project.pk).exists())
+
+    def test_at_only_username_invite_is_rejected(self):
+        self.client.force_login(self.owner)
+
+        response = self.client.post(
+            reverse("owner_invite_by_username", args=[self.project.pk]),
+            {"username": "@@@   "},
+            follow=True,
+        )
+
+        self.assertContains(response, "Enter a valid username.")
+        self.assertEqual(ProjectInvitation.objects.count(), 1)
+
+    def test_non_alphanumeric_invite_code_is_rejected_at_form_and_model_levels(self):
+        with self.assertRaises(ValidationError):
+            Project.objects.create(
+                owner=self.owner,
+                name="Bad Code Project",
+                invite_code="AB-12!",
+            )
+
+        self.client.force_login(self.member)
+        response = self.client.post(
+            reverse("member_join_project"),
+            {"code": "!!!!!!"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFormError(
+            response.context["form"],
+            "code",
+            "Invite code must be six uppercase letters or digits.",
+        )
+
+    def test_invite_code_rate_limit_blocks_after_five_failed_attempts(self):
+        other_member = User.objects.create_user(
+            username="rate-limited-member",
+            email="rate-limited@example.com",
+            full_name="Rate Limited Member",
+            password=self.password,
+            role=User.Role.MEMBER,
+        )
+        self.client.force_login(other_member)
+
+        for _ in range(5):
+            self.client.post(reverse("member_join_project"), {"code": "WRONG1"})
+
+        blocked_response = self.client.post(
+            reverse("member_join_project"),
+            {"code": self.project.invite_code},
+        )
+
+        self.assertEqual(blocked_response.status_code, 200)
+        self.assertContains(
+            blocked_response,
+            "Too many invalid invite code attempts. Please try again in 5 minutes.",
+        )
+        self.assertFalse(
+            ProjectInvitation.objects.filter(
+                project=self.project,
+                invitee=other_member,
+            ).exists()
+        )
+
+    def test_valid_invite_code_resets_failed_attempt_counter(self):
+        other_member = User.objects.create_user(
+            username="reset-member",
+            email="reset-member@example.com",
+            full_name="Reset Member",
+            password=self.password,
+            role=User.Role.MEMBER,
+        )
+        self.client.force_login(other_member)
+
+        for _ in range(4):
+            self.client.post(reverse("member_join_project"), {"code": "WRONG1"})
+
+        success_response = self.client.post(
+            reverse("member_join_project"),
+            {"code": self.project.invite_code},
+        )
+
+        self.assertRedirects(success_response, reverse("member_invitations"))
+        self.assertIsNone(cache.get(f"milify:invite_code_attempts:{other_member.pk}"))
+
+    def test_invalid_invitation_response_action_is_rejected(self):
+        self.client.force_login(self.member)
+
+        response = self.client.post(
+            reverse("respond_to_invitation", args=[self.invitation.pk, "hack"]),
+            follow=True,
+        )
+
+        self.assertRedirects(response, reverse("member_invitations"))
+        self.assertContains(response, "Invalid invitation action.")
+        self.invitation.refresh_from_db()
+        self.assertEqual(self.invitation.status, ProjectInvitation.Status.PENDING)
+
+    def test_double_responding_to_invitation_returns_404_without_duplicate_membership(self):
+        self.client.force_login(self.member)
+
+        first = self.client.post(
+            reverse("respond_to_invitation", args=[self.invitation.pk, "accept"])
+        )
+        second = self.client.post(
+            reverse("respond_to_invitation", args=[self.invitation.pk, "accept"])
+        )
+
+        self.assertRedirects(first, reverse("member_dashboard"))
+        self.assertEqual(second.status_code, 404)
+        self.assertEqual(
+            ProjectMember.objects.filter(
+                project=self.project,
+                user=self.member,
+            ).count(),
+            1,
+        )
+
+    def test_project_fields_are_escaped_against_xss(self):
+        payload = "<script>alert('xss')</script>"
+        project = Project.objects.create(
+            owner=self.owner,
+            name=payload,
+            description=payload,
+        )
+        self.client.force_login(self.owner)
+
+        response = self.client.get(reverse("owner_project_detail", args=[project.pk]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, payload)
+        self.assertContains(response, "&lt;script&gt;alert(&#x27;xss&#x27;)&lt;/script&gt;")
+
+    @override_settings(DEBUG=False, ALLOWED_HOSTS=["testserver"])
+    def test_custom_404_and_500_templates_render_when_debug_is_false(self):
+        self.client.force_login(self.owner)
+
+        missing_page = self.client.get("/does-not-exist/")
+        self.assertEqual(missing_page.status_code, 404)
+        self.assertTemplateUsed(missing_page, "404.html")
+        self.assertContains(missing_page, "Page not found", status_code=404)
+        self.assertNotContains(missing_page, "Using the URLconf defined", status_code=404)
+
+        missing_project = self.client.get(
+            reverse("owner_project_detail", args=[999999])
+        )
+        self.assertEqual(missing_project.status_code, 404)
+        self.assertTemplateUsed(missing_project, "404.html")
+
+        rendered_500 = render_to_string("500.html")
+        self.assertIn("Something went wrong", rendered_500)
+        self.assertIn("Error 500", rendered_500)

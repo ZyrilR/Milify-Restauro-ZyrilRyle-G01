@@ -1,6 +1,11 @@
+import re
+
 from django import forms
 
 from .models import Project
+
+
+INVITE_CODE_PATTERN = re.compile(r"^[A-Z0-9]{6}$")
 
 
 class ProjectForm(forms.ModelForm):
@@ -32,6 +37,9 @@ class ProjectForm(forms.ModelForm):
             raise forms.ValidationError("Project name cannot be blank.")
         return name
 
+    def clean_description(self):
+        return self.cleaned_data.get("description", "").strip()
+
 
 class ProjectUsernameInviteForm(forms.Form):
     username = forms.CharField(
@@ -41,7 +49,10 @@ class ProjectUsernameInviteForm(forms.Form):
     )
 
     def clean_username(self):
-        return self.cleaned_data["username"].strip().removeprefix("@").strip()
+        username = self.cleaned_data["username"].strip().lstrip("@").strip()
+        if not username:
+            raise forms.ValidationError("Enter a valid username.")
+        return username
 
 
 class ProjectInviteCodeForm(forms.Form):
@@ -52,4 +63,9 @@ class ProjectInviteCodeForm(forms.Form):
     )
 
     def clean_code(self):
-        return self.cleaned_data["code"].strip().upper()
+        code = self.cleaned_data["code"].strip().upper()
+        if not INVITE_CODE_PATTERN.fullmatch(code):
+            raise forms.ValidationError(
+                "Invite code must be six uppercase letters or digits."
+            )
+        return code

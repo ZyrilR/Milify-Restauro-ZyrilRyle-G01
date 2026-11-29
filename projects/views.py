@@ -2,9 +2,11 @@ import secrets
 import string
 
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required
 from django.contrib.auth import get_user_model
-from django.db import transaction
+from django.contrib.auth.decorators import login_required
+from django.core.cache import cache
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -12,10 +14,26 @@ from django.views.decorators.http import require_POST
 from .forms import ProjectForm, ProjectInviteCodeForm, ProjectUsernameInviteForm
 from .models import Project, ProjectInvitation, ProjectMember
 
+INVITE_CODE_MAX_ATTEMPTS = 5
+INVITE_CODE_LOCKOUT_SECONDS = 300
+INVITE_CODE_GENERATION_RETRIES = 10
+
+
+def _invite_code_attempts_key(user_id):
+    return f"milify:invite_code_attempts:{user_id}"
+
+
+def _record_failed_invite_code_attempt(user_id):
+    key = _invite_code_attempts_key(user_id)
+    attempts = cache.get(key, 0) + 1
+    cache.set(key, attempts, timeout=INVITE_CODE_LOCKOUT_SECONDS)
+    return attempts
+
 
 @login_required
 def owner_create_project(request):
     if request.user.role != request.user.Role.OWNER:
+        messages.error(request, "Only project owners can create projects.")
         return redirect("dashboard")
 
     if request.method == "POST":
@@ -34,8 +52,13 @@ def owner_create_project(request):
 
 def _owned_project(request, pk):
     if request.user.role != request.user.Role.OWNER:
+        messages.error(request, "Only project owners can manage projects.")
         return None
-    return get_object_or_404(Project, pk=pk, owner=request.user)
+    return get_object_or_404(
+        Project.objects.select_related("owner"),
+        pk=pk,
+        owner=request.user,
+    )
 
 
 @login_required
@@ -128,15 +151,23 @@ def owner_invite_by_username(request, pk):
     ).exists():
         messages.error(request, "That user already has a pending invitation.")
     else:
-        ProjectInvitation.objects.create(
-            project=project,
-            invited_by=request.user,
-            invitee=invitee,
-        )
-        messages.success(
-            request,
-            f"Invitation sent to @{invitee.username}. They must accept it to join.",
-        )
+        try:
+            with transaction.atomic():
+                ProjectInvitation.objects.create(
+                    project=project,
+                    invited_by=request.user,
+                    invitee=invitee,
+                )
+        except (IntegrityError, ValidationError):
+            messages.error(
+                request,
+                "Could not send invitation because this user is already a member or has a pending invitation.",
+            )
+        else:
+            messages.success(
+                request,
+                f"Invitation sent to @{invitee.username}. They must accept it to join.",
+            )
 
     return redirect("owner_project_detail", pk=project.pk)
 
@@ -149,55 +180,106 @@ def owner_generate_invite_code(request, pk):
         return redirect("dashboard")
 
     alphabet = string.ascii_uppercase + string.digits
-    while True:
-        code = "".join(secrets.choice(alphabet) for _ in range(6))
-        if code != project.invite_code and not Project.objects.filter(
-            invite_code=code
-        ).exists():
-            break
+    previous_code = project.invite_code
+    saved = False
 
-    project.invite_code = code
-    project.save(update_fields=["invite_code"])
-    messages.success(request, "A new six-character invite code is ready to share.")
+    for _ in range(INVITE_CODE_GENERATION_RETRIES):
+        code = "".join(secrets.choice(alphabet) for _ in range(6))
+        if code == previous_code:
+            continue
+        try:
+            with transaction.atomic():
+                project.invite_code = code
+                project.save(update_fields=["invite_code"])
+            saved = True
+            break
+        except IntegrityError:
+            continue
+
+    if saved:
+        messages.success(request, "A new six-character invite code is ready to share.")
+    else:
+        messages.error(
+            request,
+            "Unable to generate a unique invite code right now. Please try again.",
+        )
     return redirect("owner_project_detail", pk=project.pk)
 
 
 @login_required
 def member_join_project(request):
     if request.user.role != request.user.Role.MEMBER:
+        messages.error(request, "Only project members can join projects using an invite code.")
         return redirect("dashboard")
 
     if request.method == "POST":
+        attempts_key = _invite_code_attempts_key(request.user.pk)
+        if cache.get(attempts_key, 0) >= INVITE_CODE_MAX_ATTEMPTS:
+            messages.error(
+                request,
+                "Too many invalid invite code attempts. Please try again in 5 minutes.",
+            )
+            return render(
+                request,
+                "projects/member_join_project.html",
+                {"form": ProjectInviteCodeForm()},
+            )
+
         form = ProjectInviteCodeForm(request.POST)
         if form.is_valid():
             project = Project.objects.filter(
                 invite_code=form.cleaned_data["code"]
             ).select_related("owner").first()
             if project is None:
-                messages.error(request, "That invite code is invalid.")
+                attempts = _record_failed_invite_code_attempt(request.user.pk)
+                if attempts >= INVITE_CODE_MAX_ATTEMPTS:
+                    messages.error(
+                        request,
+                        "That invite code is invalid. Too many failed attempts; please try again in 5 minutes.",
+                    )
+                else:
+                    messages.error(request, "That invite code is invalid.")
             elif project.owner_id == request.user.pk:
                 messages.error(request, "You cannot join your own project.")
             elif ProjectMember.objects.filter(project=project, user=request.user).exists():
+                cache.delete(attempts_key)
                 messages.error(request, "You are already a member of that project.")
             elif ProjectInvitation.objects.filter(
                 project=project,
                 invitee=request.user,
                 status=ProjectInvitation.Status.PENDING,
             ).exists():
+                cache.delete(attempts_key)
                 messages.error(request, "You already have a pending invitation for that project.")
             else:
-                ProjectInvitation.objects.create(
-                    project=project,
-                    invited_by=project.owner,
-                    invitee=request.user,
-                )
-                messages.success(
-                    request,
-                    f"Invitation found for {project.name}. Review it on your invitations page.",
-                )
-                return redirect("member_invitations")
+                try:
+                    with transaction.atomic():
+                        ProjectInvitation.objects.create(
+                            project=project,
+                            invited_by=project.owner,
+                            invitee=request.user,
+                        )
+                except (IntegrityError, ValidationError):
+                    messages.error(
+                        request,
+                        "You already have a pending invitation or membership for that project.",
+                    )
+                else:
+                    cache.delete(attempts_key)
+                    messages.success(
+                        request,
+                        f"Invitation found for {project.name}. Review it on your invitations page.",
+                    )
+                    return redirect("member_invitations")
         else:
-            messages.error(request, "Enter a valid six-character invite code.")
+            attempts = _record_failed_invite_code_attempt(request.user.pk)
+            if attempts >= INVITE_CODE_MAX_ATTEMPTS:
+                messages.error(
+                    request,
+                    "Too many invalid invite code attempts. Please try again in 5 minutes.",
+                )
+            else:
+                messages.error(request, "Enter a valid six-character invite code.")
     else:
         form = ProjectInviteCodeForm()
 
@@ -207,6 +289,7 @@ def member_join_project(request):
 @login_required
 def member_invitations(request):
     if request.user.role != request.user.Role.MEMBER:
+        messages.error(request, "Only project members can view pending invitations.")
         return redirect("dashboard")
 
     pending_invitations = ProjectInvitation.objects.filter(
@@ -225,12 +308,17 @@ def member_invitations(request):
 @login_required
 @require_POST
 def respond_to_invitation(request, pk, response):
-    if response not in ("accept", "decline"):
+    if request.user.role != request.user.Role.MEMBER:
+        messages.error(request, "Only project members can respond to invitations.")
         return redirect("dashboard")
+
+    if response not in ("accept", "decline"):
+        messages.error(request, "Invalid invitation action.")
+        return redirect("member_invitations")
 
     with transaction.atomic():
         invitation = get_object_or_404(
-            ProjectInvitation.objects.select_for_update(),
+            ProjectInvitation.objects.select_for_update().select_related("project"),
             pk=pk,
             invitee=request.user,
             status=ProjectInvitation.Status.PENDING,
