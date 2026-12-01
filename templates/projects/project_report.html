@@ -1,0 +1,207 @@
+{% extends "base.html" %}
+
+{% block title %}Progress report: {{ project.name }} | Milify{% endblock %}
+
+{% block content %}
+    <main class="workspace">
+        <div class="page-heading">
+            <div>
+                <h1>{{ project.name }} &mdash; Progress report</h1>
+                <p class="intro">Summary of milestones, tasks, member workload, and deadlines.</p>
+            </div>
+            <a class="button-link password-link" href="{% url back_url project.pk %}">Back to project</a>
+        </div>
+
+        <section class="summary-grid" aria-label="Project progress summary">
+            <article class="stat-card">
+                <p class="stat-label">Task completion</p>
+                <p class="stat-value">{{ report.summary.task_percent }}%</p>
+                <p class="project-date">{{ report.summary.completed_tasks }} of {{ report.summary.total_tasks }} completed</p>
+                <div class="progress-track" aria-hidden="true"><div class="progress-fill" style="width: {{ report.summary.task_percent }}%;"></div></div>
+            </article>
+            <article class="stat-card">
+                <p class="stat-label">Milestone completion</p>
+                <p class="stat-value">{{ report.summary.milestone_percent }}%</p>
+                <p class="project-date">{{ report.summary.completed_milestones }} of {{ report.summary.total_milestones }} completed</p>
+                <div class="progress-track" aria-hidden="true"><div class="progress-fill" style="width: {{ report.summary.milestone_percent }}%;"></div></div>
+            </article>
+            <article class="stat-card">
+                <p class="stat-label">Overdue tasks</p>
+                <p class="stat-value">{{ report.summary.overdue_tasks }}</p>
+                <p class="project-date">Open tasks past deadline</p>
+            </article>
+            <article class="stat-card">
+                <p class="stat-label">Team &amp; unassigned</p>
+                <p class="stat-value">{{ report.summary.member_count }}</p>
+                <p class="project-date">{{ report.summary.unassigned_tasks }} unassigned task{{ report.summary.unassigned_tasks|pluralize }}</p>
+            </article>
+        </section>
+
+        <section class="panel" aria-labelledby="task-breakdown-title">
+            <h2 class="panel-heading" id="task-breakdown-title">Task breakdown</h2>
+            <div class="profile-grid">
+                <div>
+                    <h3>By status</h3>
+                    {% for item in report.status_counts %}
+                        <div class="progress-block">
+                            <p class="project-date" style="white-space: normal;">{{ item.label }}: {{ item.count }} ({{ item.percent }}%)</p>
+                            <div class="progress-track" aria-hidden="true"><div class="progress-fill" style="width: {{ item.percent }}%;"></div></div>
+                        </div>
+                    {% endfor %}
+                </div>
+                <div>
+                    <h3>By priority</h3>
+                    {% for item in report.priority_counts %}
+                        <div class="progress-block">
+                            <p class="project-date" style="white-space: normal;">{{ item.label }}: {{ item.count }} ({{ item.percent }}%)</p>
+                            <div class="progress-track" aria-hidden="true"><div class="progress-fill" style="width: {{ item.percent }}%;"></div></div>
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </section>
+
+        <section class="panel" aria-labelledby="phase-progress-title">
+            <h2 class="panel-heading" id="phase-progress-title">Phase &amp; milestone progress</h2>
+            {% if report.phase_rows %}
+                {% for phase_row in report.phase_rows %}
+                    <article class="phase-card">
+                        <div class="section-header">
+                            <h3>{{ phase_row.phase.sequence_order }}. {{ phase_row.phase.name }}</h3>
+                            <span class="project-date">{{ phase_row.completed_tasks }}/{{ phase_row.total_tasks }} tasks ({{ phase_row.percent }}%)</span>
+                        </div>
+                        <div class="progress-track" aria-hidden="true"><div class="progress-fill" style="width: {{ phase_row.percent }}%;"></div></div>
+                        {% if phase_row.milestones %}
+                            <div class="table-wrap" style="margin-top: 14px;">
+                                <table class="report-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Milestone</th>
+                                            <th>Status</th>
+                                            <th>Due date</th>
+                                            <th>Tasks</th>
+                                            <th>Progress</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for row in phase_row.milestones %}
+                                            <tr>
+                                                <td>{{ row.milestone.name }}</td>
+                                                <td><span class="status-badge {% if row.milestone.status == 'COMPLETED' %}status-completed{% elif row.milestone.status == 'IN_PROGRESS' %}status-in-progress{% else %}status-not-started{% endif %}">{{ row.milestone.get_status_display }}</span></td>
+                                                <td>{% if row.milestone.due_date %}{{ row.milestone.due_date|date:"M j, Y" }}{% else %}&mdash;{% endif %}</td>
+                                                <td>{{ row.completed_tasks }}/{{ row.total_tasks }}</td>
+                                                <td>{{ row.percent }}%</td>
+                                            </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        {% else %}
+                            <p class="project-date" style="margin-top: 10px;">No milestones in this phase.</p>
+                        {% endif %}
+                    </article>
+                {% endfor %}
+            {% else %}
+                <p>No phases have been added to this project yet.</p>
+            {% endif %}
+        </section>
+
+        <section class="panel" aria-labelledby="workload-title">
+            <h2 class="panel-heading" id="workload-title">Member workload</h2>
+            {% if report.member_workload %}
+                <div class="table-wrap">
+                    <table class="report-table">
+                        <thead>
+                            <tr>
+                                <th>Member</th>
+                                <th>Assigned</th>
+                                <th>To do</th>
+                                <th>In progress</th>
+                                <th>Completed</th>
+                                <th>Overdue</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for row in report.member_workload %}
+                                <tr>
+                                    <td>{{ row.membership.user.full_name|default:row.membership.user.username }} (@{{ row.membership.user.username }})</td>
+                                    <td>{{ row.total }}</td>
+                                    <td>{{ row.to_do }}</td>
+                                    <td>{{ row.in_progress }}</td>
+                                    <td>{{ row.completed }}</td>
+                                    <td>{{ row.overdue }}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <p>No members have joined this project yet.</p>
+            {% endif %}
+            <p class="project-date" style="margin-top: 12px;">Unassigned tasks: {{ report.summary.unassigned_tasks }}</p>
+        </section>
+
+        <section class="panel" aria-labelledby="deadlines-title">
+            <h2 class="panel-heading" id="deadlines-title">Overdue &amp; upcoming deadlines</h2>
+            <h3>Overdue tasks</h3>
+            {% if report.overdue_tasks %}
+                <ul class="project-list" style="margin-bottom: 24px;">
+                    {% for task in report.overdue_tasks %}
+                        <li class="project-item">
+                            <div>
+                                <div class="inline-actions">
+                                    <strong>{{ task.title }}</strong>
+                                    <span class="status-badge {% if task.status == 'IN_PROGRESS' %}status-in-progress{% else %}status-not-started{% endif %}">{{ task.get_status_display }}</span>
+                                    <span class="priority-badge {% if task.priority == 'HIGH' %}priority-high{% elif task.priority == 'MEDIUM' %}priority-medium{% else %}priority-low{% endif %}">{{ task.get_priority_display }}</span>
+                                </div>
+                                <p class="project-date">
+                                    {{ task.milestone.name }} &middot;
+                                    {% with assignments=task.assignments.all %}
+                                        {% if assignments %}
+                                            {% for assignment in assignments %}@{{ assignment.project_member.user.username }}{% if not forloop.last %}, {% endif %}{% endfor %}
+                                        {% else %}
+                                            Unassigned
+                                        {% endif %}
+                                    {% endwith %}
+                                </p>
+                            </div>
+                            <p class="project-date">Due {{ task.deadline|date:"M j, Y" }}</p>
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <p style="margin-bottom: 24px;">No overdue tasks.</p>
+            {% endif %}
+
+            <h3>Upcoming deadlines</h3>
+            {% if report.upcoming_tasks %}
+                <ul class="project-list">
+                    {% for task in report.upcoming_tasks %}
+                        <li class="project-item">
+                            <div>
+                                <div class="inline-actions">
+                                    <strong>{{ task.title }}</strong>
+                                    <span class="status-badge {% if task.status == 'IN_PROGRESS' %}status-in-progress{% else %}status-not-started{% endif %}">{{ task.get_status_display }}</span>
+                                    <span class="priority-badge {% if task.priority == 'HIGH' %}priority-high{% elif task.priority == 'MEDIUM' %}priority-medium{% else %}priority-low{% endif %}">{{ task.get_priority_display }}</span>
+                                </div>
+                                <p class="project-date">
+                                    {{ task.milestone.name }} &middot;
+                                    {% with assignments=task.assignments.all %}
+                                        {% if assignments %}
+                                            {% for assignment in assignments %}@{{ assignment.project_member.user.username }}{% if not forloop.last %}, {% endif %}{% endfor %}
+                                        {% else %}
+                                            Unassigned
+                                        {% endif %}
+                                    {% endwith %}
+                                </p>
+                            </div>
+                            <p class="project-date">Due {{ task.deadline|date:"M j, Y" }}</p>
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <p>No upcoming deadlines.</p>
+            {% endif %}
+        </section>
+    </main>
+{% endblock %}

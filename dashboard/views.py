@@ -3,6 +3,7 @@ from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect, render
 
 from projects.models import Project, Task, TaskAssignment
+from projects.progress import build_project_progress_map
 
 
 @login_required
@@ -25,6 +26,10 @@ def owner_dashboard(request):
     )
     if project_query:
         projects = projects.filter(name__icontains=project_query)
+    projects = list(projects)
+    progress_map = build_project_progress_map([project.pk for project in projects])
+    for project in projects:
+        project.progress = progress_map[project.pk]
     return render(
         request,
         "dashboard/owner.html",
@@ -44,6 +49,12 @@ def member_dashboard(request):
     ).order_by("-joined_at")
     if project_query:
         memberships = memberships.filter(project__name__icontains=project_query)
+    memberships = list(memberships)
+    progress_map = build_project_progress_map(
+        [membership.project_id for membership in memberships]
+    )
+    for membership in memberships:
+        membership.progress = progress_map[membership.project_id]
     assigned_tasks = (
         TaskAssignment.objects.filter(project_member__user=request.user)
         .select_related(

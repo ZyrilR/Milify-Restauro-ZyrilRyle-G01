@@ -39,6 +39,13 @@
                                 <h2><a href="{% url 'member_project_detail' membership.project.pk %}">{{ membership.project.name }}</a></h2>
                                 {% if membership.project.description %}<p class="project-description">{{ membership.project.description }}</p>{% endif %}
                                 <p class="project-date">Owner: {{ membership.project.owner.full_name|default:membership.project.owner.username }}</p>
+                                <div class="progress-block">
+                                    <p class="project-date" style="white-space: normal;">
+                                        Tasks: {{ membership.progress.completed_tasks }}/{{ membership.progress.total_tasks }} ({{ membership.progress.task_percent }}%) &middot;
+                                        Milestones: {{ membership.progress.completed_milestones }}/{{ membership.progress.total_milestones }} ({{ membership.progress.milestone_percent }}%)
+                                    </p>
+                                    <div class="progress-track" aria-hidden="true"><div class="progress-fill" style="width: {{ membership.progress.task_percent }}%;"></div></div>
+                                </div>
                             </div>
                             <p class="project-date">Joined {{ membership.joined_at|date:"M j, Y" }}</p>
                         </li>
