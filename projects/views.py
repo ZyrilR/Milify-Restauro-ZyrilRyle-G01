@@ -33,6 +33,7 @@ from .models import (
     Task,
     TaskAssignment,
 )
+from .progress import build_project_progress_map, build_project_report
 
 INVITE_CODE_MAX_ATTEMPTS = 5
 INVITE_CODE_LOCKOUT_SECONDS = 300
@@ -160,6 +161,7 @@ def owner_project_detail(request, pk):
     task_filter_form, filtered_tasks, has_active_filters = _filter_project_tasks(
         request, project
     )
+    progress = build_project_progress_map([project.pk])[project.pk]
     return render(
         request,
         "projects/project_detail.html",
@@ -172,6 +174,7 @@ def owner_project_detail(request, pk):
             "task_filter_form": task_filter_form,
             "filtered_tasks": filtered_tasks,
             "has_active_filters": has_active_filters,
+            "progress": progress,
         },
     )
 
@@ -646,6 +649,7 @@ def member_project_detail(request, pk):
     task_filter_form, filtered_tasks, has_active_filters = _filter_project_tasks(
         request, project
     )
+    progress = build_project_progress_map([project.pk])[project.pk]
     return render(
         request,
         "projects/member_project_detail.html",
@@ -659,6 +663,7 @@ def member_project_detail(request, pk):
             "task_filter_form": task_filter_form,
             "filtered_tasks": filtered_tasks,
             "has_active_filters": has_active_filters,
+            "progress": progress,
         },
     )
 
@@ -780,3 +785,37 @@ def member_update_task_status(request, pk):
     if request.POST.get("next") == "dashboard":
         return redirect("member_dashboard")
     return redirect("member_project_detail", pk=assignment.project_member.project_id)
+
+
+@login_required
+def project_progress_report(request, pk):
+    if request.user.role == request.user.Role.OWNER:
+        project = get_object_or_404(
+            Project.objects.select_related("owner", "template"),
+            pk=pk,
+            owner=request.user,
+        )
+        back_url = "owner_project_detail"
+    else:
+        membership = get_object_or_404(
+            ProjectMember.objects.select_related(
+                "project",
+                "project__owner",
+                "project__template",
+            ),
+            project_id=pk,
+            user=request.user,
+        )
+        project = membership.project
+        back_url = "member_project_detail"
+
+    report = build_project_report(project)
+    return render(
+        request,
+        "projects/project_report.html",
+        {
+            "project": project,
+            "report": report,
+            "back_url": back_url,
+        },
+    )

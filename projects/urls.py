@@ -74,6 +74,7 @@ urlpatterns = [
         name="owner_generate_invite_code",
     ),
     path("member/projects/<int:pk>/", views.member_project_detail, name="member_project_detail"),
+    path("projects/<int:pk>/report/", views.project_progress_report, name="project_progress_report"),
     path(
         "member/tasks/<int:pk>/status/",
         views.member_update_task_status,

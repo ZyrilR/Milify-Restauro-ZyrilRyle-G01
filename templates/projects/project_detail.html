@@ -21,9 +21,18 @@
                 <div><dt>Created</dt><dd>{{ project.created_at|date:"M j, Y" }}</dd></div>
                 <div><dt>Last updated</dt><dd>{{ project.updated_at|date:"M j, Y" }}</dd></div>
             </dl>
+            <div class="progress-block" style="margin-top: 16px;">
+                <p class="project-date" style="white-space: normal;">
+                    Task progress: {{ progress.completed_tasks }}/{{ progress.total_tasks }} ({{ progress.task_percent }}%) &middot;
+                    Milestones: {{ progress.completed_milestones }}/{{ progress.total_milestones }} ({{ progress.milestone_percent }}%)
+                    {% if progress.overdue_tasks %} &middot; Overdue: {{ progress.overdue_tasks }}{% endif %}
+                </p>
+                <div class="progress-track" aria-hidden="true"><div class="progress-fill" style="width: {{ progress.task_percent }}%;"></div></div>
+            </div>
             <div class="inline-actions" style="margin-top: 20px;">
-                <a class="button-link" href="{% url 'owner_edit_project' project.pk %}">Edit project</a>
-                <a class="button-link password-link" href="{% url 'owner_delete_project' project.pk %}">Delete project</a>
+                <a class="button-link" href="{% url 'project_progress_report' project.pk %}">View progress report</a>
+                <a class="button-link password-link" href="{% url 'owner_edit_project' project.pk %}">Edit project</a>
+                <a class="button-link button-danger" href="{% url 'owner_delete_project' project.pk %}">Delete project</a>
             </div>
         </section>
         <section class="panel" aria-labelledby="task-filter-title">

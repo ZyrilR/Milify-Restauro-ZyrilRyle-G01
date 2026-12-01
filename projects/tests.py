@@ -2042,3 +2042,178 @@ class ProjectAndTaskSearchFilterTests(TestCase):
             self.client.get(detail_url, {"q": "schema"}).status_code,
             404,
         )
+
+
+class ProjectProgressAndReportTests(TestCase):
+    def setUp(self):
+        self.password = "MilifySafePass!42"
+        self.owner = User.objects.create_user(
+            username="pr-owner",
+            email="pr-owner@example.com",
+            full_name="Progress Owner",
+            password=self.password,
+            role=User.Role.OWNER,
+        )
+        self.other_owner = User.objects.create_user(
+            username="pr-other-owner",
+            email="pr-other-owner@example.com",
+            full_name="Other Owner",
+            password=self.password,
+            role=User.Role.OWNER,
+        )
+        self.member = User.objects.create_user(
+            username="pr-member",
+            email="pr-member@example.com",
+            full_name="Progress Member",
+            password=self.password,
+            role=User.Role.MEMBER,
+        )
+        self.outsider = User.objects.create_user(
+            username="pr-outsider",
+            email="pr-outsider@example.com",
+            full_name="Outsider Member",
+            password=self.password,
+            role=User.Role.MEMBER,
+        )
+        self.empty_project = Project.objects.create(
+            owner=self.owner,
+            name="Empty Project",
+        )
+        self.project = Project.objects.create(
+            owner=self.owner,
+            name="Progress Project",
+        )
+        self.membership = ProjectMember.objects.create(
+            project=self.project,
+            user=self.member,
+        )
+        self.phase = ProjectPhase.objects.create(
+            project=self.project,
+            name="Delivery",
+            sequence_order=1,
+        )
+        self.m_done = Milestone.objects.create(
+            phase=self.phase,
+            name="Backend Done",
+            status=Milestone.Status.COMPLETED,
+        )
+        self.m_open = Milestone.objects.create(
+            phase=self.phase,
+            name="UI Polish",
+            status=Milestone.Status.IN_PROGRESS,
+        )
+        today = timezone.localdate()
+        self.t_done = Task.objects.create(
+            milestone=self.m_done,
+            title="Done past task",
+            priority=Task.Priority.HIGH,
+            status=Task.Status.COMPLETED,
+            deadline=today - timedelta(days=2),
+        )
+        self.t_overdue = Task.objects.create(
+            milestone=self.m_open,
+            title="Overdue open task",
+            priority=Task.Priority.HIGH,
+            status=Task.Status.TO_DO,
+            deadline=today - timedelta(days=1),
+        )
+        self.t_upcoming = Task.objects.create(
+            milestone=self.m_open,
+            title="Upcoming open task",
+            priority=Task.Priority.LOW,
+            status=Task.Status.IN_PROGRESS,
+            deadline=today + timedelta(days=4),
+        )
+        TaskAssignment.objects.create(
+            task=self.t_done,
+            project_member=self.membership,
+        )
+        TaskAssignment.objects.create(
+            task=self.t_overdue,
+            project_member=self.membership,
+        )
+
+    def test_empty_project_renders_zero_progress_cleanly(self):
+        self.client.force_login(self.owner)
+
+        dash = self.client.get(reverse("owner_dashboard"))
+        self.assertContains(dash, "Tasks: 0/0 (0%)")
+        self.assertContains(dash, "Milestones: 0/0 (0%)")
+
+        detail = self.client.get(
+            reverse("owner_project_detail", args=[self.empty_project.pk])
+        )
+        self.assertContains(detail, "Task progress: 0/0 (0%)")
+
+        report = self.client.get(
+            reverse("project_progress_report", args=[self.empty_project.pk])
+        )
+        self.assertEqual(report.status_code, 200)
+        self.assertEqual(report.context["report"]["summary"]["task_percent"], 0)
+        self.assertEqual(report.context["report"]["summary"]["milestone_percent"], 0)
+        self.assertContains(report, "No overdue tasks.")
+        self.assertContains(report, "No upcoming deadlines.")
+
+    def test_report_computes_accurate_metrics_and_workload_for_owner_and_member(self):
+        self.client.force_login(self.owner)
+        owner_dash = self.client.get(reverse("owner_dashboard"))
+        self.assertContains(owner_dash, "Tasks: 1/3 (33%)")
+        self.assertContains(owner_dash, "Milestones: 1/2 (50%)")
+
+        owner_report = self.client.get(
+            reverse("project_progress_report", args=[self.project.pk])
+        )
+        self.assertEqual(owner_report.status_code, 200)
+        report_data = owner_report.context["report"]
+        self.assertEqual(report_data["summary"]["total_tasks"], 3)
+        self.assertEqual(report_data["summary"]["completed_tasks"], 1)
+        self.assertEqual(report_data["summary"]["task_percent"], 33)
+        self.assertEqual(report_data["summary"]["total_milestones"], 2)
+        self.assertEqual(report_data["summary"]["completed_milestones"], 1)
+        self.assertEqual(report_data["summary"]["milestone_percent"], 50)
+        self.assertEqual(report_data["summary"]["overdue_tasks"], 1)
+        self.assertEqual(report_data["summary"]["unassigned_tasks"], 1)
+        self.assertEqual(
+            [t.pk for t in report_data["overdue_tasks"]],
+            [self.t_overdue.pk],
+        )
+        self.assertEqual(
+            [t.pk for t in report_data["upcoming_tasks"]],
+            [self.t_upcoming.pk],
+        )
+        workload = report_data["member_workload"][0]
+        self.assertEqual(workload["total"], 2)
+        self.assertEqual(workload["completed"], 1)
+        self.assertEqual(workload["to_do"], 1)
+        self.assertEqual(workload["overdue"], 1)
+        self.assertContains(
+            owner_report,
+            reverse("owner_project_detail", args=[self.project.pk]),
+        )
+
+        self.client.force_login(self.member)
+        member_dash = self.client.get(reverse("member_dashboard"))
+        self.assertContains(member_dash, "Tasks: 1/3 (33%)")
+        member_report = self.client.get(
+            reverse("project_progress_report", args=[self.project.pk])
+        )
+        self.assertEqual(member_report.status_code, 200)
+        self.assertContains(
+            member_report,
+            reverse("member_project_detail", args=[self.project.pk]),
+        )
+
+    def test_report_requires_auth_and_blocks_unauthorized_users(self):
+        report_url = reverse("project_progress_report", args=[self.project.pk])
+
+        self.assertRedirects(
+            self.client.get(report_url),
+            f"{reverse('login')}?next={report_url}",
+            fetch_redirect_response=False,
+        )
+
+        self.client.force_login(self.other_owner)
+        self.assertEqual(self.client.get(report_url).status_code, 404)
+
+        self.client.force_login(self.outsider)
+        self.assertEqual(self.client.get(report_url).status_code, 404)
