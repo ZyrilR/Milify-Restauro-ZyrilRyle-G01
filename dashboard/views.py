@@ -2,7 +2,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect, render
 
-from projects.models import Project, Task, TaskAssignment
+from projects.models import Project
 
 
 @login_required
@@ -34,22 +34,4 @@ def member_dashboard(request):
         "project",
         "project__owner",
     ).order_by("-joined_at")
-    assigned_tasks = (
-        TaskAssignment.objects.filter(project_member__user=request.user)
-        .select_related(
-            "task",
-            "task__milestone",
-            "task__milestone__phase",
-            "project_member__project",
-        )
-        .order_by("task__deadline", "task__created_at")
-    )
-    return render(
-        request,
-        "dashboard/member.html",
-        {
-            "memberships": memberships,
-            "assigned_tasks": assigned_tasks,
-            "task_status_choices": Task.Status.choices,
-        },
-    )
+    return render(request, "dashboard/member.html", {"memberships": memberships})
