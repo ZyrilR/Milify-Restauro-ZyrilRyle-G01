@@ -50,18 +50,56 @@
                                 <ul class="milestone-list">
                                     {% for milestone in milestones %}
                                         <li class="milestone-item">
-                                            <div>
-                                                <div class="inline-actions">
-                                                    <strong>{{ milestone.name }}</strong>
-                                                    <span class="status-badge {% if milestone.status == 'COMPLETED' %}status-completed{% elif milestone.status == 'IN_PROGRESS' %}status-in-progress{% else %}status-not-started{% endif %}">{{ milestone.get_status_display }}</span>
+                                            <div class="milestone-header">
+                                                <div>
+                                                    <div class="inline-actions">
+                                                        <strong>{{ milestone.name }}</strong>
+                                                        <span class="status-badge {% if milestone.status == 'COMPLETED' %}status-completed{% elif milestone.status == 'IN_PROGRESS' %}status-in-progress{% else %}status-not-started{% endif %}">{{ milestone.get_status_display }}</span>
+                                                    </div>
+                                                    {% if milestone.description %}<p class="project-description">{{ milestone.description }}</p>{% endif %}
+                                                    {% if milestone.due_date %}<p class="project-date">Due {{ milestone.due_date|date:"M j, Y" }}</p>{% endif %}
                                                 </div>
-                                                {% if milestone.description %}<p class="project-description">{{ milestone.description }}</p>{% endif %}
-                                                {% if milestone.due_date %}<p class="project-date">Due {{ milestone.due_date|date:"M j, Y" }}</p>{% endif %}
+                                                <div class="inline-actions">
+                                                    <a class="button-link button-small" href="{% url 'owner_create_task' project.pk milestone.pk %}">Add task</a>
+                                                    <a class="button-link password-link button-small" href="{% url 'owner_edit_milestone' project.pk milestone.pk %}">Edit</a>
+                                                    <a class="button-link button-small button-danger" href="{% url 'owner_delete_milestone' project.pk milestone.pk %}">Delete</a>
+                                                </div>
                                             </div>
-                                            <div class="inline-actions">
-                                                <a class="button-link password-link button-small" href="{% url 'owner_edit_milestone' project.pk milestone.pk %}">Edit</a>
-                                                <a class="button-link button-small button-danger" href="{% url 'owner_delete_milestone' project.pk milestone.pk %}">Delete</a>
-                                            </div>
+                                            {% with tasks=milestone.tasks.all %}
+                                                {% if tasks %}
+                                                    <ul class="task-list">
+                                                        {% for task in tasks %}
+                                                            <li class="task-item">
+                                                                <div>
+                                                                    <div class="inline-actions">
+                                                                        <span>{{ task.title }}</span>
+                                                                        <span class="status-badge {% if task.status == 'COMPLETED' %}status-completed{% elif task.status == 'IN_PROGRESS' %}status-in-progress{% else %}status-not-started{% endif %}">{{ task.get_status_display }}</span>
+                                                                        <span class="priority-badge {% if task.priority == 'HIGH' %}priority-high{% elif task.priority == 'MEDIUM' %}priority-medium{% else %}priority-low{% endif %}">{{ task.get_priority_display }}</span>
+                                                                    </div>
+                                                                    {% if task.description %}<p class="project-description">{{ task.description }}</p>{% endif %}
+                                                                    <p class="project-date">
+                                                                        {% if task.deadline %}Due {{ task.deadline|date:"M j, Y" }} &middot; {% endif %}
+                                                                        Assigned:
+                                                                        {% with assignments=task.assignments.all %}
+                                                                            {% if assignments %}
+                                                                                {% for assignment in assignments %}@{{ assignment.project_member.user.username }}{% if not forloop.last %}, {% endif %}{% endfor %}
+                                                                            {% else %}
+                                                                                Unassigned
+                                                                            {% endif %}
+                                                                        {% endwith %}
+                                                                    </p>
+                                                                </div>
+                                                                <div class="inline-actions">
+                                                                    <a class="button-link password-link button-small" href="{% url 'owner_edit_task' project.pk task.pk %}">Edit task</a>
+                                                                    <a class="button-link button-small button-danger" href="{% url 'owner_delete_task' project.pk task.pk %}">Delete task</a>
+                                                                </div>
+                                                            </li>
+                                                        {% endfor %}
+                                                    </ul>
+                                                {% else %}
+                                                    <p class="project-date" style="margin-top: 8px;">No tasks in this milestone yet.</p>
+                                                {% endif %}
+                                            {% endwith %}
                                         </li>
                                     {% endfor %}
                                 </ul>

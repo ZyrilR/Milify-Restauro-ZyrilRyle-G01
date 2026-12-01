@@ -13,12 +13,14 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from .forms import (
+    MemberTaskStatusForm,
     MilestoneForm,
     ProjectCreateForm,
     ProjectForm,
     ProjectInviteCodeForm,
     ProjectPhaseForm,
     ProjectUsernameInviteForm,
+    TaskForm,
 )
 from .models import (
     Milestone,
@@ -27,6 +29,8 @@ from .models import (
     ProjectMember,
     ProjectPhase,
     ProjectTemplate,
+    Task,
+    TaskAssignment,
 )
 
 INVITE_CODE_MAX_ATTEMPTS = 5
@@ -95,7 +99,9 @@ def owner_project_detail(request, pk):
     project = _owned_project(request, pk)
     if project is None:
         return redirect("dashboard")
-    phases = project.phases.prefetch_related("milestones")
+    phases = project.phases.prefetch_related(
+        "milestones__tasks__assignments__project_member__user"
+    )
     memberships = project.memberships.select_related("user").order_by("joined_at")
     pending_invitations = project.invitations.filter(
         status=ProjectInvitation.Status.PENDING
@@ -571,8 +577,15 @@ def member_project_detail(request, pk):
         user=request.user,
     )
     project = membership.project
-    phases = project.phases.prefetch_related("milestones")
+    phases = project.phases.prefetch_related(
+        "milestones__tasks__assignments__project_member__user"
+    )
     memberships = project.memberships.select_related("user").order_by("joined_at")
+    assigned_task_ids = set(
+        TaskAssignment.objects.filter(project_member=membership).values_list(
+            "task_id", flat=True
+        )
+    )
     return render(
         request,
         "projects/member_project_detail.html",
@@ -581,5 +594,126 @@ def member_project_detail(request, pk):
             "membership": membership,
             "phases": phases,
             "memberships": memberships,
+            "assigned_task_ids": assigned_task_ids,
+            "task_status_choices": Task.Status.choices,
         },
     )
+
+
+@login_required
+def owner_create_task(request, project_pk, milestone_pk):
+    project = _owned_project(request, project_pk)
+    if project is None:
+        return redirect("dashboard")
+
+    milestone = get_object_or_404(
+        Milestone.objects.select_related("phase"),
+        pk=milestone_pk,
+        phase__project=project,
+    )
+    if request.method == "POST":
+        form = TaskForm(request.POST, project=project)
+        if form.is_valid():
+            with transaction.atomic():
+                task = form.save(commit=False)
+                task.milestone = milestone
+                task.save()
+                form.save_assignments(task)
+            messages.success(request, "Task added successfully.")
+            return redirect("owner_project_detail", pk=project.pk)
+    else:
+        form = TaskForm(project=project)
+
+    return render(
+        request,
+        "projects/task_form.html",
+        {"form": form, "project": project, "milestone": milestone},
+    )
+
+
+@login_required
+def owner_edit_task(request, project_pk, pk):
+    project = _owned_project(request, project_pk)
+    if project is None:
+        return redirect("dashboard")
+
+    task = get_object_or_404(
+        Task.objects.select_related("milestone", "milestone__phase"),
+        pk=pk,
+        milestone__phase__project=project,
+    )
+    if request.method == "POST":
+        form = TaskForm(request.POST, instance=task, project=project)
+        if form.is_valid():
+            with transaction.atomic():
+                form.save()
+                form.save_assignments(task)
+            messages.success(request, "Task updated successfully.")
+            return redirect("owner_project_detail", pk=project.pk)
+    else:
+        form = TaskForm(instance=task, project=project)
+
+    return render(
+        request,
+        "projects/task_form.html",
+        {
+            "form": form,
+            "project": project,
+            "milestone": task.milestone,
+            "task": task,
+        },
+    )
+
+
+@login_required
+def owner_delete_task(request, project_pk, pk):
+    project = _owned_project(request, project_pk)
+    if project is None:
+        return redirect("dashboard")
+
+    task = get_object_or_404(
+        Task.objects.select_related("milestone", "milestone__phase"),
+        pk=pk,
+        milestone__phase__project=project,
+    )
+    if request.method == "POST":
+        task.delete()
+        messages.success(request, "Task deleted successfully.")
+        return redirect("owner_project_detail", pk=project.pk)
+
+    return render(
+        request,
+        "projects/task_confirm_delete.html",
+        {"project": project, "task": task},
+    )
+
+
+@login_required
+@require_POST
+def member_update_task_status(request, pk):
+    if request.user.role != request.user.Role.MEMBER:
+        messages.error(request, "Only project members can update assigned task statuses.")
+        return redirect("dashboard")
+
+    assignment = get_object_or_404(
+        TaskAssignment.objects.select_related(
+            "task",
+            "project_member",
+            "project_member__project",
+        ),
+        task_id=pk,
+        project_member__user=request.user,
+    )
+    form = MemberTaskStatusForm(request.POST, instance=assignment.task)
+    if form.is_valid():
+        form.save()
+        messages.success(
+            request,
+            f'Updated "{assignment.task.title}" status to {assignment.task.get_status_display()}.',
+        )
+    else:
+        messages.error(request, "Choose a valid task status.")
+
+    if request.POST.get("next") == "dashboard":
+        return redirect("member_dashboard")
+    return redirect("member_project_detail", pk=assignment.project_member.project_id)

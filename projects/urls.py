@@ -39,6 +39,21 @@ urlpatterns = [
         name="owner_delete_milestone",
     ),
     path(
+        "owner/projects/<int:project_pk>/milestones/<int:milestone_pk>/tasks/new/",
+        views.owner_create_task,
+        name="owner_create_task",
+    ),
+    path(
+        "owner/projects/<int:project_pk>/tasks/<int:pk>/edit/",
+        views.owner_edit_task,
+        name="owner_edit_task",
+    ),
+    path(
+        "owner/projects/<int:project_pk>/tasks/<int:pk>/delete/",
+        views.owner_delete_task,
+        name="owner_delete_task",
+    ),
+    path(
         "owner/projects/<int:project_pk>/members/<int:pk>/remove/",
         views.owner_remove_member,
         name="owner_remove_member",
@@ -59,6 +74,11 @@ urlpatterns = [
         name="owner_generate_invite_code",
     ),
     path("member/projects/<int:pk>/", views.member_project_detail, name="member_project_detail"),
+    path(
+        "member/tasks/<int:pk>/status/",
+        views.member_update_task_status,
+        name="member_update_task_status",
+    ),
     path("member/join-project/", views.member_join_project, name="member_join_project"),
     path("member/invitations/", views.member_invitations, name="member_invitations"),
     path(

@@ -16,6 +16,8 @@ from .models import (
     ProjectMember,
     ProjectPhase,
     ProjectTemplate,
+    Task,
+    TaskAssignment,
     TemplatePhase,
 )
 
@@ -1499,3 +1501,326 @@ class ProjectTemplateViewTests(TestCase):
         self.assertEqual(project.name, "Inventory Service v2")
         self.assertEqual(project.template, template)
         self.assertEqual(project.phases.count(), 4)
+
+
+class TaskAndAssignmentModelTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            username="task-owner",
+            email="task-owner@example.com",
+            full_name="Task Owner",
+            role=User.Role.OWNER,
+        )
+        self.member = User.objects.create_user(
+            username="task-member",
+            email="task-member@example.com",
+            full_name="Task Member",
+            role=User.Role.MEMBER,
+        )
+        self.project = Project.objects.create(owner=self.owner, name="Task Project")
+        self.other_project = Project.objects.create(
+            owner=self.owner,
+            name="Other Project",
+        )
+        self.phase = ProjectPhase.objects.create(
+            project=self.project,
+            name="Development",
+            sequence_order=1,
+        )
+        self.milestone = Milestone.objects.create(
+            phase=self.phase,
+            name="MVP Features",
+        )
+        self.project_member = ProjectMember.objects.create(
+            project=self.project,
+            user=self.member,
+        )
+        self.other_project_member = ProjectMember.objects.create(
+            project=self.other_project,
+            user=self.member,
+        )
+
+    def test_task_can_be_created_with_priority_status_and_deadline(self):
+        task = Task.objects.create(
+            milestone=self.milestone,
+            title="Build task CRUD",
+            priority=Task.Priority.HIGH,
+            status=Task.Status.IN_PROGRESS,
+            deadline=date(2026, 12, 20),
+        )
+
+        self.assertEqual(str(task), "Build task CRUD")
+        self.assertEqual(task.priority, Task.Priority.HIGH)
+        self.assertEqual(task.status, Task.Status.IN_PROGRESS)
+        self.assertEqual(task.deadline, date(2026, 12, 20))
+
+    def test_task_rejects_blank_title_invalid_priority_and_invalid_status(self):
+        with self.assertRaises(ValidationError):
+            Task.objects.create(milestone=self.milestone, title="   ")
+
+        with self.assertRaises(ValidationError):
+            Task.objects.create(
+                milestone=self.milestone,
+                title="Valid",
+                priority="URGENT",
+            )
+
+        with self.assertRaises(ValidationError):
+            Task.objects.create(
+                milestone=self.milestone,
+                title="Valid",
+                status="BLOCKED",
+            )
+
+    def test_task_assignment_enforces_uniqueness_and_same_project(self):
+        task = Task.objects.create(milestone=self.milestone, title="Write tests")
+        TaskAssignment.objects.create(task=task, project_member=self.project_member)
+
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                TaskAssignment.objects.bulk_create(
+                    [TaskAssignment(task=task, project_member=self.project_member)]
+                )
+
+        with self.assertRaises(ValidationError):
+            TaskAssignment.objects.create(
+                task=task,
+                project_member=self.other_project_member,
+            )
+
+    def test_deleting_member_or_milestone_or_project_cascades(self):
+        first = Task.objects.create(milestone=self.milestone, title="Task 1")
+        TaskAssignment.objects.create(task=first, project_member=self.project_member)
+
+        self.project_member.delete()
+        self.assertEqual(TaskAssignment.objects.filter(task=first).count(), 0)
+        self.assertTrue(Task.objects.filter(pk=first.pk).exists())
+
+        self.milestone.delete()
+        self.assertFalse(Task.objects.filter(pk=first.pk).exists())
+
+        new_milestone = Milestone.objects.create(phase=self.phase, name="Second M")
+        second = Task.objects.create(milestone=new_milestone, title="Task 2")
+        self.project.delete()
+        self.assertFalse(Task.objects.filter(pk=second.pk).exists())
+
+
+class TaskAndAssignmentViewTests(TestCase):
+    def setUp(self):
+        self.password = "MilifySafePass!42"
+        self.owner = User.objects.create_user(
+            username="t-owner",
+            email="t-owner@example.com",
+            full_name="Task Owner",
+            password=self.password,
+            role=User.Role.OWNER,
+        )
+        self.other_owner = User.objects.create_user(
+            username="t-other-owner",
+            email="t-other-owner@example.com",
+            full_name="Other Task Owner",
+            password=self.password,
+            role=User.Role.OWNER,
+        )
+        self.assigned_member = User.objects.create_user(
+            username="t-assigned",
+            email="t-assigned@example.com",
+            full_name="Assigned Member",
+            password=self.password,
+            role=User.Role.MEMBER,
+        )
+        self.unassigned_member = User.objects.create_user(
+            username="t-unassigned",
+            email="t-unassigned@example.com",
+            full_name="Unassigned Member",
+            password=self.password,
+            role=User.Role.MEMBER,
+        )
+        self.project = Project.objects.create(owner=self.owner, name="Task Board")
+        self.phase = ProjectPhase.objects.create(
+            project=self.project,
+            name="Execution",
+            sequence_order=1,
+        )
+        self.milestone = Milestone.objects.create(
+            phase=self.phase,
+            name="Sprint 1",
+        )
+        self.assigned_membership = ProjectMember.objects.create(
+            project=self.project,
+            user=self.assigned_member,
+        )
+        self.unassigned_membership = ProjectMember.objects.create(
+            project=self.project,
+            user=self.unassigned_member,
+        )
+
+    def test_owner_can_create_edit_assign_and_delete_task(self):
+        self.client.force_login(self.owner)
+
+        create_response = self.client.post(
+            reverse("owner_create_task", args=[self.project.pk, self.milestone.pk]),
+            {
+                "title": "Design schema",
+                "priority": Task.Priority.HIGH,
+                "status": Task.Status.TO_DO,
+                "deadline": "2026-12-22",
+                "description": "Finalize ERD tables",
+                "assignees": [self.assigned_membership.pk],
+            },
+            follow=True,
+        )
+        self.assertRedirects(
+            create_response,
+            reverse("owner_project_detail", args=[self.project.pk]),
+        )
+        self.assertContains(create_response, "Design schema")
+        self.assertContains(create_response, "@t-assigned")
+
+        task = Task.objects.get(milestone=self.milestone, title="Design schema")
+        self.assertEqual(
+            list(task.assignments.values_list("project_member_id", flat=True)),
+            [self.assigned_membership.pk],
+        )
+
+        edit_response = self.client.post(
+            reverse("owner_edit_task", args=[self.project.pk, task.pk]),
+            {
+                "title": "Design schema v2",
+                "priority": Task.Priority.LOW,
+                "status": Task.Status.IN_PROGRESS,
+                "deadline": "",
+                "description": "Reassigned task",
+                "assignees": [self.unassigned_membership.pk],
+            },
+            follow=True,
+        )
+        self.assertRedirects(
+            edit_response,
+            reverse("owner_project_detail", args=[self.project.pk]),
+        )
+        task.refresh_from_db()
+        self.assertEqual(task.title, "Design schema v2")
+        self.assertEqual(task.priority, Task.Priority.LOW)
+        self.assertEqual(
+            list(task.assignments.values_list("project_member_id", flat=True)),
+            [self.unassigned_membership.pk],
+        )
+
+        delete_response = self.client.post(
+            reverse("owner_delete_task", args=[self.project.pk, task.pk]),
+            follow=True,
+        )
+        self.assertRedirects(
+            delete_response,
+            reverse("owner_project_detail", args=[self.project.pk]),
+        )
+        self.assertFalse(Task.objects.filter(pk=task.pk).exists())
+
+    def test_other_owner_and_member_cannot_access_owner_task_routes(self):
+        task = Task.objects.create(milestone=self.milestone, title="Protected Task")
+        urls = [
+            reverse("owner_create_task", args=[self.project.pk, self.milestone.pk]),
+            reverse("owner_edit_task", args=[self.project.pk, task.pk]),
+            reverse("owner_delete_task", args=[self.project.pk, task.pk]),
+        ]
+
+        self.client.force_login(self.other_owner)
+        for url in urls:
+            with self.subTest(actor="other_owner", url=url):
+                self.assertEqual(self.client.get(url).status_code, 404)
+
+        self.client.force_login(self.assigned_member)
+        for url in urls:
+            with self.subTest(actor="member", url=url):
+                self.assertRedirects(
+                    self.client.get(url),
+                    reverse("dashboard"),
+                    fetch_redirect_response=False,
+                )
+
+    def test_assigned_member_can_update_status_from_dashboard_and_project_detail(self):
+        task = Task.objects.create(
+            milestone=self.milestone,
+            title="Implement views",
+            priority=Task.Priority.HIGH,
+        )
+        TaskAssignment.objects.create(
+            task=task,
+            project_member=self.assigned_membership,
+        )
+
+        self.client.force_login(self.assigned_member)
+        dash = self.client.get(reverse("member_dashboard"))
+        self.assertContains(dash, "My assigned tasks")
+        self.assertContains(dash, "Implement views")
+
+        dash_update = self.client.post(
+            reverse("member_update_task_status", args=[task.pk]),
+            {"status": Task.Status.IN_PROGRESS, "next": "dashboard"},
+            follow=True,
+        )
+        self.assertRedirects(dash_update, reverse("member_dashboard"))
+        task.refresh_from_db()
+        self.assertEqual(task.status, Task.Status.IN_PROGRESS)
+
+        detail_update = self.client.post(
+            reverse("member_update_task_status", args=[task.pk]),
+            {"status": Task.Status.COMPLETED},
+            follow=True,
+        )
+        self.assertRedirects(
+            detail_update,
+            reverse("member_project_detail", args=[self.project.pk]),
+        )
+        task.refresh_from_db()
+        self.assertEqual(task.status, Task.Status.COMPLETED)
+
+        invalid_update = self.client.post(
+            reverse("member_update_task_status", args=[task.pk]),
+            {"status": "INVALID"},
+            follow=True,
+        )
+        self.assertContains(invalid_update, "Choose a valid task status.")
+        task.refresh_from_db()
+        self.assertEqual(task.status, Task.Status.COMPLETED)
+
+    def test_unassigned_member_gets_404_and_owner_redirected_on_status_update(self):
+        task = Task.objects.create(milestone=self.milestone, title="Assigned to someone else")
+        TaskAssignment.objects.create(
+            task=task,
+            project_member=self.assigned_membership,
+        )
+        status_url = reverse("member_update_task_status", args=[task.pk])
+
+        self.client.force_login(self.unassigned_member)
+        detail = self.client.get(reverse("member_project_detail", args=[self.project.pk]))
+        self.assertNotContains(detail, status_url)
+        self.assertEqual(
+            self.client.post(status_url, {"status": Task.Status.COMPLETED}).status_code,
+            404,
+        )
+
+        self.client.force_login(self.owner)
+        self.assertRedirects(
+            self.client.post(status_url, {"status": Task.Status.COMPLETED}),
+            reverse("dashboard"),
+            fetch_redirect_response=False,
+        )
+
+    def test_removing_member_deletes_their_task_assignments(self):
+        task = Task.objects.create(milestone=self.milestone, title="Cleanup check")
+        TaskAssignment.objects.create(
+            task=task,
+            project_member=self.assigned_membership,
+        )
+
+        self.client.force_login(self.owner)
+        self.client.post(
+            reverse(
+                "owner_remove_member",
+                args=[self.project.pk, self.assigned_membership.pk],
+            )
+        )
+
+        self.assertFalse(TaskAssignment.objects.filter(task=task).exists())

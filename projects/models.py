@@ -334,3 +334,112 @@ class Milestone(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class Task(models.Model):
+    class Priority(models.TextChoices):
+        LOW = "LOW", "Low"
+        MEDIUM = "MEDIUM", "Medium"
+        HIGH = "HIGH", "High"
+
+    class Status(models.TextChoices):
+        TO_DO = "TO_DO", "To do"
+        IN_PROGRESS = "IN_PROGRESS", "In progress"
+        COMPLETED = "COMPLETED", "Completed"
+
+    task_id = models.BigAutoField(primary_key=True)
+    milestone = models.ForeignKey(
+        Milestone,
+        on_delete=models.CASCADE,
+        related_name="tasks",
+    )
+    title = models.CharField(max_length=150)
+    description = models.TextField(blank=True)
+    priority = models.CharField(
+        max_length=10,
+        choices=Priority.choices,
+        default=Priority.MEDIUM,
+    )
+    deadline = models.DateField(null=True, blank=True)
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.TO_DO,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["created_at", "task_id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=GreaterThan(Trim("title"), Value("")),
+                name="task_title_not_blank",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(priority__in=["LOW", "MEDIUM", "HIGH"]),
+                name="task_priority_valid",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    status__in=["TO_DO", "IN_PROGRESS", "COMPLETED"]
+                ),
+                name="task_status_valid",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.title and not self.title.strip():
+            raise ValidationError({"title": "Task title cannot be blank."})
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.title
+
+
+class TaskAssignment(models.Model):
+    assignment_id = models.BigAutoField(primary_key=True)
+    task = models.ForeignKey(
+        Task,
+        on_delete=models.CASCADE,
+        related_name="assignments",
+    )
+    project_member = models.ForeignKey(
+        ProjectMember,
+        on_delete=models.CASCADE,
+        related_name="task_assignments",
+    )
+    assigned_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["assigned_at", "assignment_id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["task", "project_member"],
+                name="unique_task_assignment",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        if (
+            self.task_id
+            and self.project_member_id
+            and self.task.milestone.phase.project_id != self.project_member.project_id
+        ):
+            raise ValidationError(
+                {
+                    "project_member": "Assigned member must belong to the same project as the task."
+                }
+            )
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.task.title} -> {self.project_member.user}"

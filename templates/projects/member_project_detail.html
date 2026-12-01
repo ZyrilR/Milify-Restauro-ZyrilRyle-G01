@@ -35,14 +35,58 @@
                                 <ul class="milestone-list">
                                     {% for milestone in milestones %}
                                         <li class="milestone-item">
-                                            <div>
-                                                <div class="inline-actions">
-                                                    <strong>{{ milestone.name }}</strong>
-                                                    <span class="status-badge {% if milestone.status == 'COMPLETED' %}status-completed{% elif milestone.status == 'IN_PROGRESS' %}status-in-progress{% else %}status-not-started{% endif %}">{{ milestone.get_status_display }}</span>
+                                            <div class="milestone-header">
+                                                <div>
+                                                    <div class="inline-actions">
+                                                        <strong>{{ milestone.name }}</strong>
+                                                        <span class="status-badge {% if milestone.status == 'COMPLETED' %}status-completed{% elif milestone.status == 'IN_PROGRESS' %}status-in-progress{% else %}status-not-started{% endif %}">{{ milestone.get_status_display }}</span>
+                                                    </div>
+                                                    {% if milestone.description %}<p class="project-description">{{ milestone.description }}</p>{% endif %}
+                                                    {% if milestone.due_date %}<p class="project-date">Due {{ milestone.due_date|date:"M j, Y" }}</p>{% endif %}
                                                 </div>
-                                                {% if milestone.description %}<p class="project-description">{{ milestone.description }}</p>{% endif %}
-                                                {% if milestone.due_date %}<p class="project-date">Due {{ milestone.due_date|date:"M j, Y" }}</p>{% endif %}
                                             </div>
+                                            {% with tasks=milestone.tasks.all %}
+                                                {% if tasks %}
+                                                    <ul class="task-list">
+                                                        {% for task in tasks %}
+                                                            <li class="task-item">
+                                                                <div>
+                                                                    <div class="inline-actions">
+                                                                        <span>{{ task.title }}</span>
+                                                                        <span class="status-badge {% if task.status == 'COMPLETED' %}status-completed{% elif task.status == 'IN_PROGRESS' %}status-in-progress{% else %}status-not-started{% endif %}">{{ task.get_status_display }}</span>
+                                                                        <span class="priority-badge {% if task.priority == 'HIGH' %}priority-high{% elif task.priority == 'MEDIUM' %}priority-medium{% else %}priority-low{% endif %}">{{ task.get_priority_display }}</span>
+                                                                    </div>
+                                                                    {% if task.description %}<p class="project-description">{{ task.description }}</p>{% endif %}
+                                                                    <p class="project-date">
+                                                                        {% if task.deadline %}Due {{ task.deadline|date:"M j, Y" }} &middot; {% endif %}
+                                                                        Assigned:
+                                                                        {% with assignments=task.assignments.all %}
+                                                                            {% if assignments %}
+                                                                                {% for assignment in assignments %}@{{ assignment.project_member.user.username }}{% if not forloop.last %}, {% endif %}{% endfor %}
+                                                                            {% else %}
+                                                                                Unassigned
+                                                                            {% endif %}
+                                                                        {% endwith %}
+                                                                    </p>
+                                                                </div>
+                                                                {% if task.pk in assigned_task_ids %}
+                                                                    <form class="inline-status-form" method="post" action="{% url 'member_update_task_status' task.pk %}">
+                                                                        {% csrf_token %}
+                                                                        <select name="status" aria-label="Status for {{ task.title }}">
+                                                                            {% for value, label in task_status_choices %}
+                                                                                <option value="{{ value }}"{% if task.status == value %} selected{% endif %}>{{ label }}</option>
+                                                                            {% endfor %}
+                                                                        </select>
+                                                                        <button class="submit button-small" type="submit">Update</button>
+                                                                    </form>
+                                                                {% endif %}
+                                                            </li>
+                                                        {% endfor %}
+                                                    </ul>
+                                                {% else %}
+                                                    <p class="project-date" style="margin-top: 8px;">No tasks in this milestone yet.</p>
+                                                {% endif %}
+                                            {% endwith %}
                                         </li>
                                     {% endfor %}
                                 </ul>
