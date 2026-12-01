@@ -29,7 +29,7 @@
                     {% for membership in memberships %}
                         <li class="project-item">
                             <div>
-                                <h2>{{ membership.project.name }}</h2>
+                                <h2><a href="{% url 'member_project_detail' membership.project.pk %}">{{ membership.project.name }}</a></h2>
                                 {% if membership.project.description %}<p class="project-description">{{ membership.project.description }}</p>{% endif %}
                                 <p class="project-date">Owner: {{ membership.project.owner.full_name|default:membership.project.owner.username }}</p>
                             </div>

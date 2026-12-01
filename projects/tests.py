@@ -1,3 +1,5 @@
+from datetime import date
+
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
@@ -7,7 +9,7 @@ from django.template.loader import render_to_string
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from .models import Project, ProjectInvitation, ProjectMember
+from .models import Milestone, Project, ProjectInvitation, ProjectMember, ProjectPhase
 
 
 User = get_user_model()
@@ -844,3 +846,453 @@ class ProjectHardeningTests(TestCase):
         rendered_500 = render_to_string("500.html")
         self.assertIn("Something went wrong", rendered_500)
         self.assertIn("Error 500", rendered_500)
+
+
+class ProjectPhaseModelTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            username="phase-owner",
+            email="phase-owner@example.com",
+            full_name="Phase Owner",
+            role=User.Role.OWNER,
+        )
+        self.project = Project.objects.create(owner=self.owner, name="Milify")
+
+    def test_phase_can_be_created(self):
+        phase = ProjectPhase.objects.create(
+            project=self.project,
+            name="Planning",
+            sequence_order=1,
+            description="Initial planning",
+        )
+
+        self.assertEqual(str(phase), "1. Planning")
+        self.assertEqual(phase.project, self.project)
+
+    def test_phase_name_cannot_be_blank(self):
+        with self.assertRaises(ValidationError):
+            ProjectPhase.objects.create(
+                project=self.project,
+                name="   ",
+                sequence_order=1,
+            )
+
+    def test_phase_sequence_order_must_be_at_least_one(self):
+        with self.assertRaises(ValidationError):
+            ProjectPhase.objects.create(
+                project=self.project,
+                name="Zero phase",
+                sequence_order=0,
+            )
+
+    def test_duplicate_sequence_order_in_same_project_is_rejected(self):
+        ProjectPhase.objects.create(
+            project=self.project,
+            name="Planning",
+            sequence_order=1,
+        )
+
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                ProjectPhase.objects.bulk_create(
+                    [
+                        ProjectPhase(
+                            project=self.project,
+                            name="Duplicate",
+                            sequence_order=1,
+                        )
+                    ]
+                )
+
+    def test_deleting_project_deletes_its_phases(self):
+        phase = ProjectPhase.objects.create(
+            project=self.project,
+            name="Planning",
+            sequence_order=1,
+        )
+
+        self.project.delete()
+
+        self.assertFalse(ProjectPhase.objects.filter(pk=phase.pk).exists())
+
+
+class MilestoneModelTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            username="milestone-owner",
+            email="milestone-owner@example.com",
+            full_name="Milestone Owner",
+            role=User.Role.OWNER,
+        )
+        self.project = Project.objects.create(owner=self.owner, name="Milify")
+        self.phase = ProjectPhase.objects.create(
+            project=self.project,
+            name="Build",
+            sequence_order=1,
+        )
+
+    def test_milestone_can_be_created_with_and_without_due_date(self):
+        first = Milestone.objects.create(
+            phase=self.phase,
+            name="Schema Ready",
+            status=Milestone.Status.IN_PROGRESS,
+            due_date=date(2026, 12, 15),
+        )
+        second = Milestone.objects.create(
+            phase=self.phase,
+            name="Initial Wireframes",
+        )
+
+        self.assertEqual(first.due_date, date(2026, 12, 15))
+        self.assertEqual(second.status, Milestone.Status.NOT_STARTED)
+        self.assertIsNone(second.due_date)
+
+    def test_milestone_name_cannot_be_blank(self):
+        with self.assertRaises(ValidationError):
+            Milestone.objects.create(phase=self.phase, name="   ")
+
+    def test_milestone_rejects_invalid_status(self):
+        with self.assertRaises(ValidationError):
+            Milestone.objects.create(
+                phase=self.phase,
+                name="Invalid Status Milestone",
+                status="ARCHIVED",
+            )
+
+    def test_deleting_phase_or_project_deletes_milestones(self):
+        first = Milestone.objects.create(phase=self.phase, name="M1")
+        other_phase = ProjectPhase.objects.create(
+            project=self.project,
+            name="Test",
+            sequence_order=2,
+        )
+        second = Milestone.objects.create(phase=other_phase, name="M2")
+
+        self.phase.delete()
+        self.assertFalse(Milestone.objects.filter(pk=first.pk).exists())
+        self.assertTrue(Milestone.objects.filter(pk=second.pk).exists())
+
+        self.project.delete()
+        self.assertFalse(Milestone.objects.filter(pk=second.pk).exists())
+
+
+class PhaseAndMilestoneViewTests(TestCase):
+    def setUp(self):
+        self.password = "MilifySafePass!42"
+        self.owner = User.objects.create_user(
+            username="owner1",
+            email="owner1@example.com",
+            full_name="Owner One",
+            password=self.password,
+            role=User.Role.OWNER,
+        )
+        self.other_owner = User.objects.create_user(
+            username="owner2",
+            email="owner2@example.com",
+            full_name="Owner Two",
+            password=self.password,
+            role=User.Role.OWNER,
+        )
+        self.member = User.objects.create_user(
+            username="member1",
+            email="member1@example.com",
+            full_name="Member One",
+            password=self.password,
+            role=User.Role.MEMBER,
+        )
+        self.project = Project.objects.create(owner=self.owner, name="Capstone App")
+
+    def test_owner_can_create_edit_and_delete_phase(self):
+        self.client.force_login(self.owner)
+
+        create_response = self.client.post(
+            reverse("owner_create_phase", args=[self.project.pk]),
+            {
+                "name": "Design",
+                "sequence_order": 1,
+                "description": "Database and UI design",
+            },
+            follow=True,
+        )
+        self.assertRedirects(
+            create_response,
+            reverse("owner_project_detail", args=[self.project.pk]),
+        )
+        self.assertContains(create_response, "1. Design")
+
+        phase = ProjectPhase.objects.get(project=self.project, sequence_order=1)
+        edit_response = self.client.post(
+            reverse("owner_edit_phase", args=[self.project.pk, phase.pk]),
+            {
+                "name": "Architecture & Design",
+                "sequence_order": 2,
+                "description": "Updated phase details",
+            },
+            follow=True,
+        )
+        self.assertRedirects(
+            edit_response,
+            reverse("owner_project_detail", args=[self.project.pk]),
+        )
+        phase.refresh_from_db()
+        self.assertEqual(phase.name, "Architecture & Design")
+        self.assertEqual(phase.sequence_order, 2)
+
+        delete_response = self.client.post(
+            reverse("owner_delete_phase", args=[self.project.pk, phase.pk]),
+            follow=True,
+        )
+        self.assertRedirects(
+            delete_response,
+            reverse("owner_project_detail", args=[self.project.pk]),
+        )
+        self.assertFalse(ProjectPhase.objects.filter(pk=phase.pk).exists())
+
+    def test_duplicate_phase_sequence_order_shows_form_error(self):
+        ProjectPhase.objects.create(
+            project=self.project,
+            name="Planning",
+            sequence_order=1,
+        )
+        self.client.force_login(self.owner)
+
+        response = self.client.post(
+            reverse("owner_create_phase", args=[self.project.pk]),
+            {"name": "Build", "sequence_order": 1, "description": ""},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response,
+            "A phase with this sequence number already exists in this project.",
+        )
+
+    def test_owner_can_create_edit_and_delete_milestone(self):
+        phase = ProjectPhase.objects.create(
+            project=self.project,
+            name="Implementation",
+            sequence_order=1,
+        )
+        self.client.force_login(self.owner)
+
+        create_response = self.client.post(
+            reverse("owner_create_milestone", args=[self.project.pk, phase.pk]),
+            {
+                "name": "API Endpoints Complete",
+                "status": Milestone.Status.IN_PROGRESS,
+                "due_date": "2026-12-20",
+                "description": "Finish REST endpoints",
+            },
+            follow=True,
+        )
+        self.assertRedirects(
+            create_response,
+            reverse("owner_project_detail", args=[self.project.pk]),
+        )
+        self.assertContains(create_response, "API Endpoints Complete")
+
+        milestone = Milestone.objects.get(phase=phase)
+        edit_response = self.client.post(
+            reverse("owner_edit_milestone", args=[self.project.pk, milestone.pk]),
+            {
+                "name": "API Endpoints Verified",
+                "status": Milestone.Status.COMPLETED,
+                "due_date": "",
+                "description": "All tests pass",
+            },
+            follow=True,
+        )
+        self.assertRedirects(
+            edit_response,
+            reverse("owner_project_detail", args=[self.project.pk]),
+        )
+        milestone.refresh_from_db()
+        self.assertEqual(milestone.name, "API Endpoints Verified")
+        self.assertEqual(milestone.status, Milestone.Status.COMPLETED)
+        self.assertIsNone(milestone.due_date)
+
+        delete_response = self.client.post(
+            reverse("owner_delete_milestone", args=[self.project.pk, milestone.pk]),
+            follow=True,
+        )
+        self.assertRedirects(
+            delete_response,
+            reverse("owner_project_detail", args=[self.project.pk]),
+        )
+        self.assertFalse(Milestone.objects.filter(pk=milestone.pk).exists())
+
+    def test_other_owner_receives_404_and_member_is_redirected(self):
+        phase = ProjectPhase.objects.create(
+            project=self.project,
+            name="Planning",
+            sequence_order=1,
+        )
+        milestone = Milestone.objects.create(phase=phase, name="Kickoff")
+
+        endpoints = [
+            reverse("owner_create_phase", args=[self.project.pk]),
+            reverse("owner_edit_phase", args=[self.project.pk, phase.pk]),
+            reverse("owner_delete_phase", args=[self.project.pk, phase.pk]),
+            reverse("owner_create_milestone", args=[self.project.pk, phase.pk]),
+            reverse("owner_edit_milestone", args=[self.project.pk, milestone.pk]),
+            reverse("owner_delete_milestone", args=[self.project.pk, milestone.pk]),
+        ]
+
+        self.client.force_login(self.other_owner)
+        for url in endpoints:
+            with self.subTest(actor="other_owner", url=url):
+                self.assertEqual(self.client.get(url).status_code, 404)
+
+        self.client.force_login(self.member)
+        for url in endpoints:
+            with self.subTest(actor="member", url=url):
+                self.assertRedirects(
+                    self.client.get(url),
+                    reverse("dashboard"),
+                    fetch_redirect_response=False,
+                )
+
+
+class MemberManagementAndProjectViewTests(TestCase):
+    def setUp(self):
+        self.password = "MilifySafePass!42"
+        self.owner = User.objects.create_user(
+            username="team-owner",
+            email="team-owner@example.com",
+            full_name="Team Owner",
+            password=self.password,
+            role=User.Role.OWNER,
+        )
+        self.other_owner = User.objects.create_user(
+            username="other-team-owner",
+            email="other-team-owner@example.com",
+            full_name="Other Team Owner",
+            password=self.password,
+            role=User.Role.OWNER,
+        )
+        self.member = User.objects.create_user(
+            username="joined-member",
+            email="joined-member@example.com",
+            full_name="Joined Member",
+            password=self.password,
+            role=User.Role.MEMBER,
+        )
+        self.outsider = User.objects.create_user(
+            username="outsider-member",
+            email="outsider-member@example.com",
+            full_name="Outsider Member",
+            password=self.password,
+            role=User.Role.MEMBER,
+        )
+        self.project = Project.objects.create(
+            owner=self.owner,
+            name="Portal Redesign",
+            description="Student portal improvements",
+        )
+        self.membership = ProjectMember.objects.create(
+            project=self.project,
+            user=self.member,
+        )
+        self.phase = ProjectPhase.objects.create(
+            project=self.project,
+            name="Discovery",
+            sequence_order=1,
+        )
+        self.milestone = Milestone.objects.create(
+            phase=self.phase,
+            name="User Interviews",
+            status=Milestone.Status.IN_PROGRESS,
+        )
+
+    def test_owner_sees_members_and_can_remove_member_or_cancel_invitation(self):
+        invitation = ProjectInvitation.objects.create(
+            project=self.project,
+            invited_by=self.owner,
+            invitee=self.outsider,
+        )
+        self.client.force_login(self.owner)
+
+        detail = self.client.get(reverse("owner_project_detail", args=[self.project.pk]))
+        self.assertContains(detail, "Joined Member")
+        self.assertContains(detail, "@joined-member")
+        self.assertContains(detail, "@outsider-member")
+
+        remove_response = self.client.post(
+            reverse("owner_remove_member", args=[self.project.pk, self.membership.pk]),
+            follow=True,
+        )
+        self.assertRedirects(
+            remove_response,
+            reverse("owner_project_detail", args=[self.project.pk]),
+        )
+        self.assertFalse(ProjectMember.objects.filter(pk=self.membership.pk).exists())
+
+        cancel_response = self.client.post(
+            reverse("owner_cancel_invitation", args=[self.project.pk, invitation.pk]),
+            follow=True,
+        )
+        self.assertRedirects(
+            cancel_response,
+            reverse("owner_project_detail", args=[self.project.pk]),
+        )
+        self.assertFalse(ProjectInvitation.objects.filter(pk=invitation.pk).exists())
+
+    def test_other_owner_and_member_cannot_remove_member_or_cancel_invitation(self):
+        invitation = ProjectInvitation.objects.create(
+            project=self.project,
+            invited_by=self.owner,
+            invitee=self.outsider,
+        )
+        remove_url = reverse(
+            "owner_remove_member", args=[self.project.pk, self.membership.pk]
+        )
+        cancel_url = reverse(
+            "owner_cancel_invitation", args=[self.project.pk, invitation.pk]
+        )
+
+        self.client.force_login(self.other_owner)
+        self.assertEqual(self.client.post(remove_url).status_code, 404)
+        self.assertEqual(self.client.post(cancel_url).status_code, 404)
+
+        self.client.force_login(self.member)
+        self.assertRedirects(
+            self.client.post(remove_url),
+            reverse("dashboard"),
+            fetch_redirect_response=False,
+        )
+        self.assertRedirects(
+            self.client.post(cancel_url),
+            reverse("dashboard"),
+            fetch_redirect_response=False,
+        )
+        self.assertTrue(ProjectMember.objects.filter(pk=self.membership.pk).exists())
+        self.assertTrue(ProjectInvitation.objects.filter(pk=invitation.pk).exists())
+
+    def test_member_dashboard_links_to_member_project_detail(self):
+        self.client.force_login(self.member)
+
+        dashboard_response = self.client.get(reverse("member_dashboard"))
+        detail_url = reverse("member_project_detail", args=[self.project.pk])
+        self.assertContains(dashboard_response, detail_url)
+
+        detail_response = self.client.get(detail_url)
+        self.assertEqual(detail_response.status_code, 200)
+        self.assertContains(detail_response, "Portal Redesign")
+        self.assertContains(detail_response, "1. Discovery")
+        self.assertContains(detail_response, "User Interviews")
+        self.assertContains(detail_response, "Joined Member")
+        self.assertNotContains(detail_response, "Add phase")
+        self.assertNotContains(detail_response, "Edit project")
+
+    def test_non_member_gets_404_and_owner_is_redirected_from_member_project_detail(self):
+        detail_url = reverse("member_project_detail", args=[self.project.pk])
+
+        self.client.force_login(self.outsider)
+        self.assertEqual(self.client.get(detail_url).status_code, 404)
+
+        self.client.force_login(self.owner)
+        self.assertRedirects(
+            self.client.get(detail_url),
+            reverse("dashboard"),
+            fetch_redirect_response=False,
+        )

@@ -159,3 +159,98 @@ class ProjectInvitation(models.Model):
 
     def __str__(self):
         return f"{self.invitee} invited to {self.project}"
+
+
+class ProjectPhase(models.Model):
+    phase_id = models.BigAutoField(primary_key=True)
+    project = models.ForeignKey(
+        Project,
+        on_delete=models.CASCADE,
+        related_name="phases",
+    )
+    name = models.CharField(max_length=100)
+    description = models.TextField(blank=True)
+    sequence_order = models.PositiveIntegerField()
+
+    class Meta:
+        ordering = ["sequence_order", "phase_id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=GreaterThan(Trim("name"), Value("")),
+                name="project_phase_name_not_blank",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(sequence_order__gte=1),
+                name="project_phase_sequence_order_gte_1",
+            ),
+            models.UniqueConstraint(
+                fields=["project", "sequence_order"],
+                name="unique_project_phase_order",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.name and not self.name.strip():
+            raise ValidationError({"name": "Phase name cannot be blank."})
+        if self.sequence_order is not None and self.sequence_order < 1:
+            raise ValidationError(
+                {"sequence_order": "Sequence order must be at least 1."}
+            )
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.sequence_order}. {self.name}"
+
+
+class Milestone(models.Model):
+    class Status(models.TextChoices):
+        NOT_STARTED = "NOT_STARTED", "Not started"
+        IN_PROGRESS = "IN_PROGRESS", "In progress"
+        COMPLETED = "COMPLETED", "Completed"
+
+    milestone_id = models.BigAutoField(primary_key=True)
+    phase = models.ForeignKey(
+        ProjectPhase,
+        on_delete=models.CASCADE,
+        related_name="milestones",
+    )
+    name = models.CharField(max_length=150)
+    description = models.TextField(blank=True)
+    due_date = models.DateField(null=True, blank=True)
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.NOT_STARTED,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "milestone_id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=GreaterThan(Trim("name"), Value("")),
+                name="milestone_name_not_blank",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    status__in=["NOT_STARTED", "IN_PROGRESS", "COMPLETED"]
+                ),
+                name="milestone_status_valid",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.name and not self.name.strip():
+            raise ValidationError({"name": "Milestone name cannot be blank."})
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.name
