@@ -21,6 +21,13 @@
                 </div>
                 <a class="button-link" href="{% url 'owner_create_project' %}">Create project</a>
             </div>
+            <form class="search-bar" method="get" action="{% url 'owner_dashboard' %}">
+                <input type="search" name="q" value="{{ project_query }}" placeholder="Search projects by name..." aria-label="Search projects by name">
+                <button class="submit button-small" type="submit">Search</button>
+                {% if project_query %}
+                    <a class="button-link password-link button-small" href="{% url 'owner_dashboard' %}">Clear</a>
+                {% endif %}
+            </form>
             {% if projects %}
                 <ul class="project-list">
                     {% for project in projects %}
@@ -35,8 +42,13 @@
                 </ul>
             {% else %}
                 <div class="empty-state">
-                    <h2>Start a project</h2>
-                    <p>Create a project to organize your work and invite members.</p>
+                    {% if project_query %}
+                        <h2>No matching projects</h2>
+                        <p>No projects match "{{ project_query }}".</p>
+                    {% else %}
+                        <h2>Start a project</h2>
+                        <p>Create a project to organize your work and invite members.</p>
+                    {% endif %}
                 </div>
             {% endif %}
         </section>

@@ -23,6 +23,70 @@
                 <div><dt>Last updated</dt><dd>{{ project.updated_at|date:"M j, Y" }}</dd></div>
             </dl>
         </section>
+        <section class="panel" aria-labelledby="member-task-filter-title">
+            <h2 class="panel-heading" id="member-task-filter-title">Search &amp; filter tasks</h2>
+            <form method="get" action="{% url 'member_project_detail' project.pk %}">
+                <div class="filter-grid">
+                    {% for field in task_filter_form %}
+                        <div class="field">
+                            {{ field.label_tag }}{{ field }}
+                            {% for error in field.errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
+                        </div>
+                    {% endfor %}
+                </div>
+                <div class="inline-actions">
+                    <button class="submit button-small" type="submit">Filter tasks</button>
+                    {% if has_active_filters %}
+                        <a class="button-link password-link button-small" href="{% url 'member_project_detail' project.pk %}">Clear filters</a>
+                    {% endif %}
+                </div>
+            </form>
+            {% if has_active_filters %}
+                <div style="margin-top: 20px;">
+                    <p class="project-date">{{ filtered_tasks|length }} matching task{{ filtered_tasks|length|pluralize }}</p>
+                    {% if filtered_tasks %}
+                        <ul class="project-list" style="margin-top: 10px;">
+                            {% for task in filtered_tasks %}
+                                <li class="project-item">
+                                    <div>
+                                        <div class="inline-actions">
+                                            <strong>{{ task.title }}</strong>
+                                            <span class="status-badge {% if task.status == 'COMPLETED' %}status-completed{% elif task.status == 'IN_PROGRESS' %}status-in-progress{% else %}status-not-started{% endif %}">{{ task.get_status_display }}</span>
+                                            <span class="priority-badge {% if task.priority == 'HIGH' %}priority-high{% elif task.priority == 'MEDIUM' %}priority-medium{% else %}priority-low{% endif %}">{{ task.get_priority_display }}</span>
+                                        </div>
+                                        <p class="project-date">
+                                            {{ task.milestone.phase.sequence_order }}. {{ task.milestone.phase.name }} &middot; {{ task.milestone.name }}
+                                            {% if task.deadline %} &middot; Due {{ task.deadline|date:"M j, Y" }}{% endif %}
+                                            &middot; Assigned:
+                                            {% with assignments=task.assignments.all %}
+                                                {% if assignments %}
+                                                    {% for assignment in assignments %}@{{ assignment.project_member.user.username }}{% if not forloop.last %}, {% endif %}{% endfor %}
+                                                {% else %}
+                                                    Unassigned
+                                                {% endif %}
+                                            {% endwith %}
+                                        </p>
+                                    </div>
+                                    {% if task.pk in assigned_task_ids %}
+                                        <form class="inline-status-form" method="post" action="{% url 'member_update_task_status' task.pk %}">
+                                            {% csrf_token %}
+                                            <select name="status" aria-label="Status for {{ task.title }}">
+                                                {% for value, label in task_status_choices %}
+                                                    <option value="{{ value }}"{% if task.status == value %} selected{% endif %}>{{ label }}</option>
+                                                {% endfor %}
+                                            </select>
+                                            <button class="submit button-small" type="submit">Update</button>
+                                        </form>
+                                    {% endif %}
+                                </li>
+                            {% endfor %}
+                        </ul>
+                    {% else %}
+                        <p class="project-date" style="margin-top: 10px;">No tasks match your current filters.</p>
+                    {% endif %}
+                </div>
+            {% endif %}
+        </section>
         <section class="panel" aria-labelledby="member-phases-title">
             <h2 id="member-phases-title">Phases &amp; milestones</h2>
             {% if phases %}

@@ -26,6 +26,63 @@
                 <a class="button-link password-link" href="{% url 'owner_delete_project' project.pk %}">Delete project</a>
             </div>
         </section>
+        <section class="panel" aria-labelledby="task-filter-title">
+            <h2 class="panel-heading" id="task-filter-title">Search &amp; filter tasks</h2>
+            <form method="get" action="{% url 'owner_project_detail' project.pk %}">
+                <div class="filter-grid">
+                    {% for field in task_filter_form %}
+                        <div class="field">
+                            {{ field.label_tag }}{{ field }}
+                            {% for error in field.errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
+                        </div>
+                    {% endfor %}
+                </div>
+                <div class="inline-actions">
+                    <button class="submit button-small" type="submit">Filter tasks</button>
+                    {% if has_active_filters %}
+                        <a class="button-link password-link button-small" href="{% url 'owner_project_detail' project.pk %}">Clear filters</a>
+                    {% endif %}
+                </div>
+            </form>
+            {% if has_active_filters %}
+                <div style="margin-top: 20px;">
+                    <p class="project-date">{{ filtered_tasks|length }} matching task{{ filtered_tasks|length|pluralize }}</p>
+                    {% if filtered_tasks %}
+                        <ul class="project-list" style="margin-top: 10px;">
+                            {% for task in filtered_tasks %}
+                                <li class="project-item">
+                                    <div>
+                                        <div class="inline-actions">
+                                            <strong>{{ task.title }}</strong>
+                                            <span class="status-badge {% if task.status == 'COMPLETED' %}status-completed{% elif task.status == 'IN_PROGRESS' %}status-in-progress{% else %}status-not-started{% endif %}">{{ task.get_status_display }}</span>
+                                            <span class="priority-badge {% if task.priority == 'HIGH' %}priority-high{% elif task.priority == 'MEDIUM' %}priority-medium{% else %}priority-low{% endif %}">{{ task.get_priority_display }}</span>
+                                        </div>
+                                        <p class="project-date">
+                                            {{ task.milestone.phase.sequence_order }}. {{ task.milestone.phase.name }} &middot; {{ task.milestone.name }}
+                                            {% if task.deadline %} &middot; Due {{ task.deadline|date:"M j, Y" }}{% endif %}
+                                            &middot; Assigned:
+                                            {% with assignments=task.assignments.all %}
+                                                {% if assignments %}
+                                                    {% for assignment in assignments %}@{{ assignment.project_member.user.username }}{% if not forloop.last %}, {% endif %}{% endfor %}
+                                                {% else %}
+                                                    Unassigned
+                                                {% endif %}
+                                            {% endwith %}
+                                        </p>
+                                    </div>
+                                    <div class="inline-actions">
+                                        <a class="button-link password-link button-small" href="{% url 'owner_edit_task' project.pk task.pk %}">Edit task</a>
+                                        <a class="button-link button-small button-danger" href="{% url 'owner_delete_task' project.pk task.pk %}">Delete task</a>
+                                    </div>
+                                </li>
+                            {% endfor %}
+                        </ul>
+                    {% else %}
+                        <p class="project-date" style="margin-top: 10px;">No tasks match your current filters.</p>
+                    {% endif %}
+                </div>
+            {% endif %}
+        </section>
         <section class="panel" aria-labelledby="project-phases-title">
             <div class="section-header">
                 <h2 id="project-phases-title">Phases &amp; milestones</h2>
