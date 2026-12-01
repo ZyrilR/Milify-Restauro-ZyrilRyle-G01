@@ -20,6 +20,7 @@ from .forms import (
     ProjectInviteCodeForm,
     ProjectPhaseForm,
     ProjectUsernameInviteForm,
+    TaskFilterForm,
     TaskForm,
 )
 from .models import (
@@ -94,6 +95,56 @@ def _owned_project(request, pk):
     )
 
 
+def _filter_project_tasks(request, project):
+    filter_keys = ("q", "status", "priority", "milestone", "assignee", "deadline")
+    has_active_filters = any(request.GET.get(key, "").strip() for key in filter_keys)
+    filter_form = TaskFilterForm(
+        request.GET if has_active_filters else None,
+        project=project,
+    )
+    filtered_tasks = []
+    if has_active_filters and filter_form.is_valid():
+        tasks = (
+            Task.objects.filter(milestone__phase__project=project)
+            .select_related("milestone", "milestone__phase")
+            .prefetch_related("assignments__project_member__user")
+        )
+        q = filter_form.cleaned_data.get("q", "").strip()
+        if q:
+            tasks = tasks.filter(title__icontains=q)
+        status = filter_form.cleaned_data.get("status")
+        if status:
+            tasks = tasks.filter(status=status)
+        priority = filter_form.cleaned_data.get("priority")
+        if priority:
+            tasks = tasks.filter(priority=priority)
+        milestone = filter_form.cleaned_data.get("milestone")
+        if milestone:
+            tasks = tasks.filter(milestone=milestone)
+        assignee = filter_form.cleaned_data.get("assignee")
+        if assignee == "unassigned":
+            tasks = tasks.filter(assignments__isnull=True)
+        elif assignee:
+            tasks = tasks.filter(assignments__project_member_id=int(assignee)).distinct()
+        deadline = filter_form.cleaned_data.get("deadline")
+        today = timezone.localdate()
+        if deadline == "overdue":
+            tasks = tasks.filter(deadline__lt=today).exclude(status=Task.Status.COMPLETED)
+        elif deadline == "upcoming":
+            tasks = tasks.filter(deadline__gte=today)
+        elif deadline == "no_deadline":
+            tasks = tasks.filter(deadline__isnull=True)
+        filtered_tasks = list(
+            tasks.order_by(
+                "milestone__phase__sequence_order",
+                "milestone__created_at",
+                "created_at",
+                "task_id",
+            )
+        )
+    return filter_form, filtered_tasks, has_active_filters
+
+
 @login_required
 def owner_project_detail(request, pk):
     project = _owned_project(request, pk)
@@ -106,6 +157,9 @@ def owner_project_detail(request, pk):
     pending_invitations = project.invitations.filter(
         status=ProjectInvitation.Status.PENDING
     ).select_related("invitee")
+    task_filter_form, filtered_tasks, has_active_filters = _filter_project_tasks(
+        request, project
+    )
     return render(
         request,
         "projects/project_detail.html",
@@ -115,6 +169,9 @@ def owner_project_detail(request, pk):
             "memberships": memberships,
             "username_invite_form": ProjectUsernameInviteForm(),
             "pending_invitations": pending_invitations,
+            "task_filter_form": task_filter_form,
+            "filtered_tasks": filtered_tasks,
+            "has_active_filters": has_active_filters,
         },
     )
 
@@ -586,6 +643,9 @@ def member_project_detail(request, pk):
             "task_id", flat=True
         )
     )
+    task_filter_form, filtered_tasks, has_active_filters = _filter_project_tasks(
+        request, project
+    )
     return render(
         request,
         "projects/member_project_detail.html",
@@ -596,6 +656,9 @@ def member_project_detail(request, pk):
             "memberships": memberships,
             "assigned_task_ids": assigned_task_ids,
             "task_status_choices": Task.Status.choices,
+            "task_filter_form": task_filter_form,
+            "filtered_tasks": filtered_tasks,
+            "has_active_filters": has_active_filters,
         },
     )
 

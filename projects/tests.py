@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
@@ -8,6 +8,7 @@ from django.db.models.deletion import RestrictedError
 from django.template.loader import render_to_string
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from .models import (
     Milestone,
@@ -1824,3 +1825,220 @@ class TaskAndAssignmentViewTests(TestCase):
         )
 
         self.assertFalse(TaskAssignment.objects.filter(task=task).exists())
+
+
+class ProjectAndTaskSearchFilterTests(TestCase):
+    def setUp(self):
+        self.password = "MilifySafePass!42"
+        self.owner = User.objects.create_user(
+            username="sf-owner",
+            email="sf-owner@example.com",
+            full_name="Search Owner",
+            password=self.password,
+            role=User.Role.OWNER,
+        )
+        self.other_owner = User.objects.create_user(
+            username="sf-other-owner",
+            email="sf-other-owner@example.com",
+            full_name="Other Owner",
+            password=self.password,
+            role=User.Role.OWNER,
+        )
+        self.member = User.objects.create_user(
+            username="sf-member",
+            email="sf-member@example.com",
+            full_name="Search Member",
+            password=self.password,
+            role=User.Role.MEMBER,
+        )
+        self.outsider = User.objects.create_user(
+            username="sf-outsider",
+            email="sf-outsider@example.com",
+            full_name="Outsider Member",
+            password=self.password,
+            role=User.Role.MEMBER,
+        )
+        self.alpha_project = Project.objects.create(
+            owner=self.owner,
+            name="Alpha Portal",
+        )
+        self.beta_project = Project.objects.create(
+            owner=self.owner,
+            name="Beta Service",
+        )
+        self.other_project = Project.objects.create(
+            owner=self.other_owner,
+            name="Alpha Secret",
+        )
+        self.membership = ProjectMember.objects.create(
+            project=self.alpha_project,
+            user=self.member,
+        )
+        self.other_membership = ProjectMember.objects.create(
+            project=self.other_project,
+            user=self.outsider,
+        )
+        self.phase = ProjectPhase.objects.create(
+            project=self.alpha_project,
+            name="Build",
+            sequence_order=1,
+        )
+        self.other_phase = ProjectPhase.objects.create(
+            project=self.other_project,
+            name="Secret Phase",
+            sequence_order=1,
+        )
+        self.m1 = Milestone.objects.create(phase=self.phase, name="Database")
+        self.m2 = Milestone.objects.create(phase=self.phase, name="Frontend")
+        self.other_milestone = Milestone.objects.create(
+            phase=self.other_phase,
+            name="Other Milestone",
+        )
+
+        today = timezone.localdate()
+        self.overdue_task = Task.objects.create(
+            milestone=self.m1,
+            title="Fix schema constraints",
+            priority=Task.Priority.HIGH,
+            status=Task.Status.TO_DO,
+            deadline=today - timedelta(days=2),
+        )
+        self.completed_past_task = Task.objects.create(
+            milestone=self.m1,
+            title="Done past task",
+            priority=Task.Priority.MEDIUM,
+            status=Task.Status.COMPLETED,
+            deadline=today - timedelta(days=3),
+        )
+        self.upcoming_task = Task.objects.create(
+            milestone=self.m2,
+            title="Polish dashboard UI",
+            priority=Task.Priority.LOW,
+            status=Task.Status.IN_PROGRESS,
+            deadline=today + timedelta(days=5),
+        )
+        self.no_deadline_task = Task.objects.create(
+            milestone=self.m2,
+            title="Write README notes",
+            priority=Task.Priority.MEDIUM,
+            status=Task.Status.TO_DO,
+        )
+        TaskAssignment.objects.create(
+            task=self.overdue_task,
+            project_member=self.membership,
+        )
+        TaskAssignment.objects.create(
+            task=self.upcoming_task,
+            project_member=self.membership,
+        )
+
+    def test_owner_dashboard_project_search_filters_owned_projects(self):
+        self.client.force_login(self.owner)
+
+        match_resp = self.client.get(reverse("owner_dashboard"), {"q": "alpha"})
+        self.assertContains(match_resp, "Alpha Portal")
+        self.assertNotContains(match_resp, "Beta Service")
+        self.assertNotContains(match_resp, "Alpha Secret")
+
+        empty_resp = self.client.get(reverse("owner_dashboard"), {"q": "Zebra"})
+        self.assertContains(empty_resp, 'No projects match "Zebra".')
+
+    def test_member_dashboard_project_search_filters_joined_projects(self):
+        self.client.force_login(self.member)
+
+        match_resp = self.client.get(reverse("member_dashboard"), {"q": "alpha"})
+        self.assertContains(match_resp, "Alpha Portal")
+        self.assertNotContains(match_resp, "Alpha Secret")
+
+        empty_resp = self.client.get(reverse("member_dashboard"), {"q": "Beta"})
+        self.assertContains(empty_resp, 'No joined projects match "Beta".')
+
+    def test_owner_project_detail_filters_tasks_across_all_criteria(self):
+        self.client.force_login(self.owner)
+        detail_url = reverse("owner_project_detail", args=[self.alpha_project.pk])
+
+        by_query = self.client.get(detail_url, {"q": "schema"})
+        self.assertEqual(
+            [t.pk for t in by_query.context["filtered_tasks"]],
+            [self.overdue_task.pk],
+        )
+
+        by_priority_and_assignee = self.client.get(
+            detail_url,
+            {"priority": Task.Priority.LOW, "assignee": str(self.membership.pk)},
+        )
+        self.assertEqual(
+            [t.pk for t in by_priority_and_assignee.context["filtered_tasks"]],
+            [self.upcoming_task.pk],
+        )
+
+        by_unassigned = self.client.get(detail_url, {"assignee": "unassigned"})
+        self.assertEqual(
+            {t.pk for t in by_unassigned.context["filtered_tasks"]},
+            {self.completed_past_task.pk, self.no_deadline_task.pk},
+        )
+
+        by_overdue = self.client.get(detail_url, {"deadline": "overdue"})
+        self.assertEqual(
+            [t.pk for t in by_overdue.context["filtered_tasks"]],
+            [self.overdue_task.pk],
+        )
+
+        by_upcoming = self.client.get(detail_url, {"deadline": "upcoming"})
+        self.assertEqual(
+            [t.pk for t in by_upcoming.context["filtered_tasks"]],
+            [self.upcoming_task.pk],
+        )
+
+        by_no_deadline = self.client.get(detail_url, {"deadline": "no_deadline"})
+        self.assertEqual(
+            [t.pk for t in by_no_deadline.context["filtered_tasks"]],
+            [self.no_deadline_task.pk],
+        )
+
+        by_milestone = self.client.get(detail_url, {"milestone": self.m1.pk})
+        self.assertEqual(
+            {t.pk for t in by_milestone.context["filtered_tasks"]},
+            {self.overdue_task.pk, self.completed_past_task.pk},
+        )
+
+    def test_invalid_filter_inputs_do_not_error_or_leak_other_project_data(self):
+        self.client.force_login(self.owner)
+        detail_url = reverse("owner_project_detail", args=[self.alpha_project.pk])
+
+        bad_status = self.client.get(detail_url, {"status": "BOGUS"})
+        self.assertEqual(bad_status.status_code, 200)
+        self.assertEqual(bad_status.context["filtered_tasks"], [])
+        self.assertTrue(bad_status.context["task_filter_form"].errors)
+
+        foreign_milestone = self.client.get(
+            detail_url,
+            {"milestone": self.other_milestone.pk},
+        )
+        self.assertEqual(foreign_milestone.status_code, 200)
+        self.assertEqual(foreign_milestone.context["filtered_tasks"], [])
+
+        foreign_member = self.client.get(
+            detail_url,
+            {"assignee": str(self.other_membership.pk)},
+        )
+        self.assertEqual(foreign_member.status_code, 200)
+        self.assertEqual(foreign_member.context["filtered_tasks"], [])
+
+    def test_member_project_detail_filtering_and_access_control(self):
+        detail_url = reverse("member_project_detail", args=[self.alpha_project.pk])
+
+        self.client.force_login(self.member)
+        filtered = self.client.get(detail_url, {"status": Task.Status.IN_PROGRESS})
+        self.assertEqual(filtered.status_code, 200)
+        self.assertEqual(
+            [t.pk for t in filtered.context["filtered_tasks"]],
+            [self.upcoming_task.pk],
+        )
+        self.assertContains(filtered, "1 matching task")
+
+        self.client.force_login(self.outsider)
+        self.assertEqual(
+            self.client.get(detail_url, {"q": "schema"}).status_code,
+            404,
+        )

@@ -82,6 +82,10 @@
         .priority-high { background: #fae2df; color: #8f241c; border-color: #e5b4ae; }
         .inline-status-form { display: flex; align-items: center; gap: 8px; margin: 0; }
         .inline-status-form select { width: auto; min-height: 36px; padding: 4px 10px; font-size: 13px; }
+        .search-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
+        .search-bar input[type="search"], .search-bar input[type="text"] { flex: 1 1 240px; width: auto; }
+        .filter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 14px; align-items: end; margin-bottom: 14px; }
+        .filter-grid .field { margin-bottom: 0; }
         .project-list { margin: 0; padding: 0; list-style: none; border-top: 2px solid var(--green); }
         .project-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 20px; padding: 22px 14px; border-bottom: 1px solid var(--line); transition: background .16s ease; }
         .project-item:hover { background: #f3f3e9; }

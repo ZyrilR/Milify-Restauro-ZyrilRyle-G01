@@ -271,3 +271,76 @@ class MemberTaskStatusForm(forms.ModelForm):
     class Meta:
         model = Task
         fields = ("status",)
+
+
+class TaskFilterForm(forms.Form):
+    q = forms.CharField(
+        required=False,
+        label="Search tasks",
+        widget=forms.TextInput(
+            attrs={
+                "placeholder": "Search by task title...",
+            }
+        ),
+    )
+    status = forms.ChoiceField(
+        required=False,
+        label="Status",
+        choices=[("", "All statuses"), *Task.Status.choices],
+    )
+    priority = forms.ChoiceField(
+        required=False,
+        label="Priority",
+        choices=[("", "All priorities"), *Task.Priority.choices],
+    )
+    milestone = forms.ModelChoiceField(
+        queryset=Milestone.objects.none(),
+        required=False,
+        empty_label="All milestones",
+        label="Milestone",
+    )
+    assignee = forms.ChoiceField(
+        required=False,
+        label="Assignee",
+        choices=[("", "All assignees"), ("unassigned", "Unassigned")],
+    )
+    deadline = forms.ChoiceField(
+        required=False,
+        label="Deadline",
+        choices=[
+            ("", "Any deadline"),
+            ("overdue", "Overdue"),
+            ("upcoming", "Upcoming"),
+            ("no_deadline", "No deadline"),
+        ],
+    )
+
+    def __init__(self, *args, project=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if project is not None:
+            self.fields["milestone"].queryset = (
+                Milestone.objects.filter(phase__project=project)
+                .select_related("phase")
+                .order_by("phase__sequence_order", "created_at", "milestone_id")
+            )
+            self.fields["milestone"].label_from_instance = (
+                lambda m: f"{m.phase.sequence_order}. {m.phase.name} - {m.name}"
+            )
+            members = (
+                ProjectMember.objects.filter(project=project)
+                .select_related("user")
+                .order_by("user__username")
+            )
+            self.fields["assignee"].choices = [
+                ("", "All assignees"),
+                ("unassigned", "Unassigned"),
+                *[
+                    (
+                        str(member.pk),
+                        f"{member.user.full_name} (@{member.user.username})"
+                        if member.user.full_name
+                        else f"@{member.user.username}",
+                    )
+                    for member in members
+                ],
+            ]

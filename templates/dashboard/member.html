@@ -24,6 +24,13 @@
                     <a class="button-link" href="{% url 'member_join_project' %}">Join project</a>
                 </div>
             </div>
+            <form class="search-bar" method="get" action="{% url 'member_dashboard' %}">
+                <input type="search" name="q" value="{{ project_query }}" placeholder="Search joined projects by name..." aria-label="Search joined projects by name">
+                <button class="submit button-small" type="submit">Search</button>
+                {% if project_query %}
+                    <a class="button-link password-link button-small" href="{% url 'member_dashboard' %}">Clear</a>
+                {% endif %}
+            </form>
             {% if memberships %}
                 <ul class="project-list">
                     {% for membership in memberships %}
@@ -39,8 +46,13 @@
                 </ul>
             {% else %}
                 <div class="empty-state">
-                    <h2>No joined projects yet</h2>
-                    <p>Use a code shared by a project owner or accept a pending invitation.</p>
+                    {% if project_query %}
+                        <h2>No matching projects</h2>
+                        <p>No joined projects match "{{ project_query }}".</p>
+                    {% else %}
+                        <h2>No joined projects yet</h2>
+                        <p>Use a code shared by a project owner or accept a pending invitation.</p>
+                    {% endif %}
                 </div>
             {% endif %}
         </section>
