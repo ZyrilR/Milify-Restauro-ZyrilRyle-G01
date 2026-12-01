@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+
+{% block title %}{{ project.name }} | Milify{% endblock %}
+
+{% block content %}
+    <main class="workspace">
+        <div class="page-heading">
+            <div>
+                <h1>{{ project.name }}</h1>
+                <p class="intro">{{ project.description|default:"No project description yet." }}</p>
+            </div>
+            <a class="button-link password-link" href="{% url 'member_dashboard' %}">Back to workspace</a>
+        </div>
+        {% for message in messages %}
+            <p class="message{% if 'error' in message.tags %} error{% endif %}" role="{% if 'error' in message.tags %}alert{% else %}status{% endif %}">{{ message }}</p>
+        {% endfor %}
+        <section class="panel" aria-labelledby="member-project-details-title">
+            <h2 id="member-project-details-title">Project details</h2>
+            <dl class="profile-details">
+                <div><dt>Owner</dt><dd>{{ project.owner.full_name|default:project.owner.username }}</dd></div>
+                <div><dt>Joined</dt><dd>{{ membership.joined_at|date:"M j, Y" }}</dd></div>
+                <div><dt>Last updated</dt><dd>{{ project.updated_at|date:"M j, Y" }}</dd></div>
+            </dl>
+        </section>
+        <section class="panel" aria-labelledby="member-phases-title">
+            <h2 id="member-phases-title">Phases &amp; milestones</h2>
+            {% if phases %}
+                {% for phase in phases %}
+                    <article class="phase-card">
+                        <h3>{{ phase.sequence_order }}. {{ phase.name }}</h3>
+                        {% if phase.description %}<p class="project-description">{{ phase.description }}</p>{% endif %}
+                        {% with milestones=phase.milestones.all %}
+                            {% if milestones %}
+                                <ul class="milestone-list">
+                                    {% for milestone in milestones %}
+                                        <li class="milestone-item">
+                                            <div>
+                                                <div class="inline-actions">
+                                                    <strong>{{ milestone.name }}</strong>
+                                                    <span class="status-badge {% if milestone.status == 'COMPLETED' %}status-completed{% elif milestone.status == 'IN_PROGRESS' %}status-in-progress{% else %}status-not-started{% endif %}">{{ milestone.get_status_display }}</span>
+                                                </div>
+                                                {% if milestone.description %}<p class="project-description">{{ milestone.description }}</p>{% endif %}
+                                                {% if milestone.due_date %}<p class="project-date">Due {{ milestone.due_date|date:"M j, Y" }}</p>{% endif %}
+                                            </div>
+                                        </li>
+                                    {% endfor %}
+                                </ul>
+                            {% else %}
+                                <p class="project-date">No milestones in this phase yet.</p>
+                            {% endif %}
+                        {% endwith %}
+                    </article>
+                {% endfor %}
+            {% else %}
+                <p>No phases have been added to this project yet.</p>
+            {% endif %}
+        </section>
+        <section class="panel" aria-labelledby="member-team-title">
+            <h2 id="member-team-title">Team members</h2>
+            {% if memberships %}
+                <ul class="project-list">
+                    {% for team_member in memberships %}
+                        <li class="project-item">
+                            <div>
+                                <strong>{{ team_member.user.full_name|default:team_member.user.username }}</strong>
+                                <p class="project-date">@{{ team_member.user.username }}</p>
+                            </div>
+                            <p class="project-date">Joined {{ team_member.joined_at|date:"M j, Y" }}</p>
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <p>No team members yet.</p>
+            {% endif %}
+        </section>
+    </main>
+{% endblock %}
