@@ -67,12 +67,21 @@
         .phase-card + .phase-card { margin-top: 16px; }
         .phase-card h3 { margin: 0; color: var(--green-dark); font-size: 18px; }
         .milestone-list { margin: 14px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
-        .milestone-item { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+        .milestone-item { padding: 14px 0; border-bottom: 1px solid var(--line); }
         .milestone-item:last-child { border-bottom: 0; padding-bottom: 0; }
-        .status-badge { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 650; border: 1px solid transparent; }
+        .milestone-header { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px; }
+        .task-list { margin: 12px 0 0 18px; padding: 0 0 0 14px; list-style: none; border-left: 2px solid var(--line); }
+        .task-item { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px; padding: 10px 0; border-bottom: 1px solid #e9ece4; }
+        .task-item:last-child { border-bottom: 0; padding-bottom: 0; }
+        .status-badge, .priority-badge { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 650; border: 1px solid transparent; }
         .status-not-started { background: #eceae2; color: var(--ink); border-color: #d2cec2; }
         .status-in-progress { background: var(--persimmon-pale); color: #8f3520; border-color: #e4bfb0; }
         .status-completed { background: var(--green-pale); color: var(--green-dark); border-color: #bfd6c7; }
+        .priority-low { background: #e8ede2; color: var(--ink); border-color: #cdd7c5; }
+        .priority-medium { background: #faefd6; color: #7a4b00; border-color: #e4ce9a; }
+        .priority-high { background: #fae2df; color: #8f241c; border-color: #e5b4ae; }
+        .inline-status-form { display: flex; align-items: center; gap: 8px; margin: 0; }
+        .inline-status-form select { width: auto; min-height: 36px; padding: 4px 10px; font-size: 13px; }
         .project-list { margin: 0; padding: 0; list-style: none; border-top: 2px solid var(--green); }
         .project-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 20px; padding: 22px 14px; border-bottom: 1px solid var(--line); transition: background .16s ease; }
         .project-item:hover { background: #f3f3e9; }
@@ -104,7 +113,10 @@
         .form-panel h2 { margin-bottom: 20px; }
         .field { margin-bottom: 18px; }
         label { display: block; margin-bottom: 7px; color: #343a31; font-size: 14px; font-weight: 620; }
-        input:not([type="hidden"]), select, textarea { width: 100%; min-height: 46px; padding: 10px 13px; border: 1px solid #c7c1b5; border-radius: 8px; background: var(--paper); color: var(--ink); }
+        input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]), select, textarea { width: 100%; min-height: 46px; padding: 10px 13px; border: 1px solid #c7c1b5; border-radius: 8px; background: var(--paper); color: var(--ink); }
+        input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--green); flex-shrink: 0; }
+        .checkbox-list, .checkbox-list ul { list-style: none; margin: 0; padding: 0; }
+        .checkbox-list label { display: flex; align-items: center; gap: 9px; margin-bottom: 8px; font-weight: 500; cursor: pointer; }
         input:disabled { background: #e8ede2; color: var(--ink); opacity: 1; }
         input::placeholder, textarea::placeholder { color: var(--muted); }
         input:focus, textarea:focus { border-color: var(--persimmon); outline: 3px solid #f1d5c5; }

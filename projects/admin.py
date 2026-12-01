@@ -7,6 +7,8 @@ from .models import (
     ProjectMember,
     ProjectPhase,
     ProjectTemplate,
+    Task,
+    TaskAssignment,
     TemplatePhase,
 )
 
@@ -44,3 +46,13 @@ class ProjectPhaseAdmin(admin.ModelAdmin):
 @admin.register(Milestone)
 class MilestoneAdmin(admin.ModelAdmin):
     list_display = ["name", "phase", "status", "due_date", "created_at"]
+
+
+@admin.register(Task)
+class TaskAdmin(admin.ModelAdmin):
+    list_display = ["title", "milestone", "priority", "status", "deadline", "updated_at"]
+
+
+@admin.register(TaskAssignment)
+class TaskAssignmentAdmin(admin.ModelAdmin):
+    list_display = ["task", "project_member", "assigned_at"]
