@@ -21,6 +21,13 @@
                 </div>
                 <a class="button-link" href="{% url 'owner_create_project' %}">Create project</a>
             </div>
+            <form class="search-bar" method="get" action="{% url 'owner_dashboard' %}">
+                <input type="search" name="q" value="{{ project_query }}" placeholder="Search projects by name..." aria-label="Search projects by name">
+                <button class="submit button-small" type="submit">Search</button>
+                {% if project_query %}
+                    <a class="button-link password-link button-small" href="{% url 'owner_dashboard' %}">Clear</a>
+                {% endif %}
+            </form>
             {% if projects %}
                 <ul class="project-list">
                     {% for project in projects %}
@@ -28,6 +35,13 @@
                             <div>
                                 <h2><a href="{% url 'owner_project_detail' project.pk %}">{{ project.name }}</a></h2>
                                 {% if project.description %}<p class="project-description">{{ project.description }}</p>{% endif %}
+                                <div class="progress-block">
+                                    <p class="project-date" style="white-space: normal;">
+                                        Tasks: {{ project.progress.completed_tasks }}/{{ project.progress.total_tasks }} ({{ project.progress.task_percent }}%) &middot;
+                                        Milestones: {{ project.progress.completed_milestones }}/{{ project.progress.total_milestones }} ({{ project.progress.milestone_percent }}%)
+                                    </p>
+                                    <div class="progress-track" aria-hidden="true"><div class="progress-fill" style="width: {{ project.progress.task_percent }}%;"></div></div>
+                                </div>
                             </div>
                             <p class="project-date">Updated {{ project.updated_at|date:"M j, Y" }}</p>
                         </li>
@@ -35,8 +49,13 @@
                 </ul>
             {% else %}
                 <div class="empty-state">
-                    <h2>Start a project</h2>
-                    <p>Create a project to organize your work and invite members.</p>
+                    {% if project_query %}
+                        <h2>No matching projects</h2>
+                        <p>No projects match "{{ project_query }}".</p>
+                    {% else %}
+                        <h2>Start a project</h2>
+                        <p>Create a project to organize your work and invite members.</p>
+                    {% endif %}
                 </div>
             {% endif %}
         </section>

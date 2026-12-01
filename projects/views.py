@@ -7,12 +7,33 @@ from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import Max
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from .forms import ProjectForm, ProjectInviteCodeForm, ProjectUsernameInviteForm
-from .models import Project, ProjectInvitation, ProjectMember
+from .forms import (
+    MemberTaskStatusForm,
+    MilestoneForm,
+    ProjectCreateForm,
+    ProjectForm,
+    ProjectInviteCodeForm,
+    ProjectPhaseForm,
+    ProjectUsernameInviteForm,
+    TaskFilterForm,
+    TaskForm,
+)
+from .models import (
+    Milestone,
+    Project,
+    ProjectInvitation,
+    ProjectMember,
+    ProjectPhase,
+    ProjectTemplate,
+    Task,
+    TaskAssignment,
+)
+from .progress import build_project_progress_map, build_project_report
 
 INVITE_CODE_MAX_ATTEMPTS = 5
 INVITE_CODE_LOCKOUT_SECONDS = 300
@@ -37,17 +58,31 @@ def owner_create_project(request):
         return redirect("dashboard")
 
     if request.method == "POST":
-        form = ProjectForm(request.POST)
+        form = ProjectCreateForm(request.POST)
         if form.is_valid():
-            project = form.save(commit=False)
-            project.owner = request.user
-            project.save()
+            with transaction.atomic():
+                project = form.save(commit=False)
+                project.owner = request.user
+                project.save()
+                if project.template is not None:
+                    for template_phase in project.template.phases.all():
+                        ProjectPhase.objects.create(
+                            project=project,
+                            name=template_phase.name,
+                            description=template_phase.description,
+                            sequence_order=template_phase.sequence_order,
+                        )
             messages.success(request, "Project created successfully.")
             return redirect("owner_project_detail", pk=project.pk)
     else:
-        form = ProjectForm()
+        form = ProjectCreateForm()
 
-    return render(request, "projects/project_form.html", {"form": form})
+    templates = ProjectTemplate.objects.prefetch_related("phases")
+    return render(
+        request,
+        "projects/project_form.html",
+        {"form": form, "templates": templates},
+    )
 
 
 def _owned_project(request, pk):
@@ -55,10 +90,60 @@ def _owned_project(request, pk):
         messages.error(request, "Only project owners can manage projects.")
         return None
     return get_object_or_404(
-        Project.objects.select_related("owner"),
+        Project.objects.select_related("owner", "template"),
         pk=pk,
         owner=request.user,
     )
+
+
+def _filter_project_tasks(request, project):
+    filter_keys = ("q", "status", "priority", "milestone", "assignee", "deadline")
+    has_active_filters = any(request.GET.get(key, "").strip() for key in filter_keys)
+    filter_form = TaskFilterForm(
+        request.GET if has_active_filters else None,
+        project=project,
+    )
+    filtered_tasks = []
+    if has_active_filters and filter_form.is_valid():
+        tasks = (
+            Task.objects.filter(milestone__phase__project=project)
+            .select_related("milestone", "milestone__phase")
+            .prefetch_related("assignments__project_member__user")
+        )
+        q = filter_form.cleaned_data.get("q", "").strip()
+        if q:
+            tasks = tasks.filter(title__icontains=q)
+        status = filter_form.cleaned_data.get("status")
+        if status:
+            tasks = tasks.filter(status=status)
+        priority = filter_form.cleaned_data.get("priority")
+        if priority:
+            tasks = tasks.filter(priority=priority)
+        milestone = filter_form.cleaned_data.get("milestone")
+        if milestone:
+            tasks = tasks.filter(milestone=milestone)
+        assignee = filter_form.cleaned_data.get("assignee")
+        if assignee == "unassigned":
+            tasks = tasks.filter(assignments__isnull=True)
+        elif assignee:
+            tasks = tasks.filter(assignments__project_member_id=int(assignee)).distinct()
+        deadline = filter_form.cleaned_data.get("deadline")
+        today = timezone.localdate()
+        if deadline == "overdue":
+            tasks = tasks.filter(deadline__lt=today).exclude(status=Task.Status.COMPLETED)
+        elif deadline == "upcoming":
+            tasks = tasks.filter(deadline__gte=today)
+        elif deadline == "no_deadline":
+            tasks = tasks.filter(deadline__isnull=True)
+        filtered_tasks = list(
+            tasks.order_by(
+                "milestone__phase__sequence_order",
+                "milestone__created_at",
+                "created_at",
+                "task_id",
+            )
+        )
+    return filter_form, filtered_tasks, has_active_filters
 
 
 @login_required
@@ -66,16 +151,30 @@ def owner_project_detail(request, pk):
     project = _owned_project(request, pk)
     if project is None:
         return redirect("dashboard")
+    phases = project.phases.prefetch_related(
+        "milestones__tasks__assignments__project_member__user"
+    )
+    memberships = project.memberships.select_related("user").order_by("joined_at")
     pending_invitations = project.invitations.filter(
         status=ProjectInvitation.Status.PENDING
     ).select_related("invitee")
+    task_filter_form, filtered_tasks, has_active_filters = _filter_project_tasks(
+        request, project
+    )
+    progress = build_project_progress_map([project.pk])[project.pk]
     return render(
         request,
         "projects/project_detail.html",
         {
             "project": project,
+            "phases": phases,
+            "memberships": memberships,
             "username_invite_form": ProjectUsernameInviteForm(),
             "pending_invitations": pending_invitations,
+            "task_filter_form": task_filter_form,
+            "filtered_tasks": filtered_tasks,
+            "has_active_filters": has_active_filters,
+            "progress": progress,
         },
     )
 
@@ -340,3 +439,383 @@ def respond_to_invitation(request, pk, response):
     if response == "accept":
         return redirect("member_dashboard")
     return redirect("member_invitations")
+
+
+@login_required
+def owner_create_phase(request, project_pk):
+    project = _owned_project(request, project_pk)
+    if project is None:
+        return redirect("dashboard")
+
+    if request.method == "POST":
+        form = ProjectPhaseForm(request.POST, project=project)
+        if form.is_valid():
+            phase = form.save(commit=False)
+            phase.project = project
+            phase.save()
+            messages.success(request, "Phase added successfully.")
+            return redirect("owner_project_detail", pk=project.pk)
+    else:
+        next_order = (project.phases.aggregate(Max("sequence_order"))["sequence_order__max"] or 0) + 1
+        form = ProjectPhaseForm(project=project, initial={"sequence_order": next_order})
+
+    return render(
+        request,
+        "projects/phase_form.html",
+        {"form": form, "project": project},
+    )
+
+
+@login_required
+def owner_edit_phase(request, project_pk, pk):
+    project = _owned_project(request, project_pk)
+    if project is None:
+        return redirect("dashboard")
+
+    phase = get_object_or_404(ProjectPhase, pk=pk, project=project)
+    if request.method == "POST":
+        form = ProjectPhaseForm(request.POST, instance=phase, project=project)
+        if form.is_valid():
+            form.save()
+            messages.success(request, "Phase updated successfully.")
+            return redirect("owner_project_detail", pk=project.pk)
+    else:
+        form = ProjectPhaseForm(instance=phase, project=project)
+
+    return render(
+        request,
+        "projects/phase_form.html",
+        {"form": form, "project": project, "phase": phase},
+    )
+
+
+@login_required
+def owner_delete_phase(request, project_pk, pk):
+    project = _owned_project(request, project_pk)
+    if project is None:
+        return redirect("dashboard")
+
+    phase = get_object_or_404(ProjectPhase, pk=pk, project=project)
+    if request.method == "POST":
+        phase.delete()
+        messages.success(request, "Phase deleted successfully.")
+        return redirect("owner_project_detail", pk=project.pk)
+
+    return render(
+        request,
+        "projects/phase_confirm_delete.html",
+        {"project": project, "phase": phase},
+    )
+
+
+@login_required
+def owner_create_milestone(request, project_pk, phase_pk):
+    project = _owned_project(request, project_pk)
+    if project is None:
+        return redirect("dashboard")
+
+    phase = get_object_or_404(ProjectPhase, pk=phase_pk, project=project)
+    if request.method == "POST":
+        form = MilestoneForm(request.POST)
+        if form.is_valid():
+            milestone = form.save(commit=False)
+            milestone.phase = phase
+            milestone.save()
+            messages.success(request, "Milestone added successfully.")
+            return redirect("owner_project_detail", pk=project.pk)
+    else:
+        form = MilestoneForm()
+
+    return render(
+        request,
+        "projects/milestone_form.html",
+        {"form": form, "project": project, "phase": phase},
+    )
+
+
+@login_required
+def owner_edit_milestone(request, project_pk, pk):
+    project = _owned_project(request, project_pk)
+    if project is None:
+        return redirect("dashboard")
+
+    milestone = get_object_or_404(
+        Milestone.objects.select_related("phase"),
+        pk=pk,
+        phase__project=project,
+    )
+    if request.method == "POST":
+        form = MilestoneForm(request.POST, instance=milestone)
+        if form.is_valid():
+            form.save()
+            messages.success(request, "Milestone updated successfully.")
+            return redirect("owner_project_detail", pk=project.pk)
+    else:
+        form = MilestoneForm(instance=milestone)
+
+    return render(
+        request,
+        "projects/milestone_form.html",
+        {
+            "form": form,
+            "project": project,
+            "phase": milestone.phase,
+            "milestone": milestone,
+        },
+    )
+
+
+@login_required
+def owner_delete_milestone(request, project_pk, pk):
+    project = _owned_project(request, project_pk)
+    if project is None:
+        return redirect("dashboard")
+
+    milestone = get_object_or_404(
+        Milestone.objects.select_related("phase"),
+        pk=pk,
+        phase__project=project,
+    )
+    if request.method == "POST":
+        milestone.delete()
+        messages.success(request, "Milestone deleted successfully.")
+        return redirect("owner_project_detail", pk=project.pk)
+
+    return render(
+        request,
+        "projects/milestone_confirm_delete.html",
+        {"project": project, "milestone": milestone},
+    )
+
+
+@login_required
+@require_POST
+def owner_remove_member(request, project_pk, pk):
+    project = _owned_project(request, project_pk)
+    if project is None:
+        return redirect("dashboard")
+
+    membership = get_object_or_404(
+        ProjectMember.objects.select_related("user"),
+        pk=pk,
+        project=project,
+    )
+    username = membership.user.username
+    membership.delete()
+    messages.success(request, f"Removed @{username} from the project.")
+    return redirect("owner_project_detail", pk=project.pk)
+
+
+@login_required
+@require_POST
+def owner_cancel_invitation(request, project_pk, pk):
+    project = _owned_project(request, project_pk)
+    if project is None:
+        return redirect("dashboard")
+
+    invitation = get_object_or_404(
+        ProjectInvitation.objects.select_related("invitee"),
+        pk=pk,
+        project=project,
+        status=ProjectInvitation.Status.PENDING,
+    )
+    username = invitation.invitee.username
+    invitation.delete()
+    messages.success(request, f"Canceled invitation for @{username}.")
+    return redirect("owner_project_detail", pk=project.pk)
+
+
+@login_required
+def member_project_detail(request, pk):
+    if request.user.role != request.user.Role.MEMBER:
+        messages.error(request, "Only project members can view joined projects.")
+        return redirect("dashboard")
+
+    membership = get_object_or_404(
+        ProjectMember.objects.select_related("project", "project__owner", "project__template"),
+        project_id=pk,
+        user=request.user,
+    )
+    project = membership.project
+    phases = project.phases.prefetch_related(
+        "milestones__tasks__assignments__project_member__user"
+    )
+    memberships = project.memberships.select_related("user").order_by("joined_at")
+    assigned_task_ids = set(
+        TaskAssignment.objects.filter(project_member=membership).values_list(
+            "task_id", flat=True
+        )
+    )
+    task_filter_form, filtered_tasks, has_active_filters = _filter_project_tasks(
+        request, project
+    )
+    progress = build_project_progress_map([project.pk])[project.pk]
+    return render(
+        request,
+        "projects/member_project_detail.html",
+        {
+            "project": project,
+            "membership": membership,
+            "phases": phases,
+            "memberships": memberships,
+            "assigned_task_ids": assigned_task_ids,
+            "task_status_choices": Task.Status.choices,
+            "task_filter_form": task_filter_form,
+            "filtered_tasks": filtered_tasks,
+            "has_active_filters": has_active_filters,
+            "progress": progress,
+        },
+    )
+
+
+@login_required
+def owner_create_task(request, project_pk, milestone_pk):
+    project = _owned_project(request, project_pk)
+    if project is None:
+        return redirect("dashboard")
+
+    milestone = get_object_or_404(
+        Milestone.objects.select_related("phase"),
+        pk=milestone_pk,
+        phase__project=project,
+    )
+    if request.method == "POST":
+        form = TaskForm(request.POST, project=project)
+        if form.is_valid():
+            with transaction.atomic():
+                task = form.save(commit=False)
+                task.milestone = milestone
+                task.save()
+                form.save_assignments(task)
+            messages.success(request, "Task added successfully.")
+            return redirect("owner_project_detail", pk=project.pk)
+    else:
+        form = TaskForm(project=project)
+
+    return render(
+        request,
+        "projects/task_form.html",
+        {"form": form, "project": project, "milestone": milestone},
+    )
+
+
+@login_required
+def owner_edit_task(request, project_pk, pk):
+    project = _owned_project(request, project_pk)
+    if project is None:
+        return redirect("dashboard")
+
+    task = get_object_or_404(
+        Task.objects.select_related("milestone", "milestone__phase"),
+        pk=pk,
+        milestone__phase__project=project,
+    )
+    if request.method == "POST":
+        form = TaskForm(request.POST, instance=task, project=project)
+        if form.is_valid():
+            with transaction.atomic():
+                form.save()
+                form.save_assignments(task)
+            messages.success(request, "Task updated successfully.")
+            return redirect("owner_project_detail", pk=project.pk)
+    else:
+        form = TaskForm(instance=task, project=project)
+
+    return render(
+        request,
+        "projects/task_form.html",
+        {
+            "form": form,
+            "project": project,
+            "milestone": task.milestone,
+            "task": task,
+        },
+    )
+
+
+@login_required
+def owner_delete_task(request, project_pk, pk):
+    project = _owned_project(request, project_pk)
+    if project is None:
+        return redirect("dashboard")
+
+    task = get_object_or_404(
+        Task.objects.select_related("milestone", "milestone__phase"),
+        pk=pk,
+        milestone__phase__project=project,
+    )
+    if request.method == "POST":
+        task.delete()
+        messages.success(request, "Task deleted successfully.")
+        return redirect("owner_project_detail", pk=project.pk)
+
+    return render(
+        request,
+        "projects/task_confirm_delete.html",
+        {"project": project, "task": task},
+    )
+
+
+@login_required
+@require_POST
+def member_update_task_status(request, pk):
+    if request.user.role != request.user.Role.MEMBER:
+        messages.error(request, "Only project members can update assigned task statuses.")
+        return redirect("dashboard")
+
+    assignment = get_object_or_404(
+        TaskAssignment.objects.select_related(
+            "task",
+            "project_member",
+            "project_member__project",
+        ),
+        task_id=pk,
+        project_member__user=request.user,
+    )
+    form = MemberTaskStatusForm(request.POST, instance=assignment.task)
+    if form.is_valid():
+        form.save()
+        messages.success(
+            request,
+            f'Updated "{assignment.task.title}" status to {assignment.task.get_status_display()}.',
+        )
+    else:
+        messages.error(request, "Choose a valid task status.")
+
+    if request.POST.get("next") == "dashboard":
+        return redirect("member_dashboard")
+    return redirect("member_project_detail", pk=assignment.project_member.project_id)
+
+
+@login_required
+def project_progress_report(request, pk):
+    if request.user.role == request.user.Role.OWNER:
+        project = get_object_or_404(
+            Project.objects.select_related("owner", "template"),
+            pk=pk,
+            owner=request.user,
+        )
+        back_url = "owner_project_detail"
+    else:
+        membership = get_object_or_404(
+            ProjectMember.objects.select_related(
+                "project",
+                "project__owner",
+                "project__template",
+            ),
+            project_id=pk,
+            user=request.user,
+        )
+        project = membership.project
+        back_url = "member_project_detail"
+
+    report = build_project_report(project)
+    return render(
+        request,
+        "projects/project_report.html",
+        {
+            "project": project,
+            "report": report,
+            "back_url": back_url,
+        },
+    )
