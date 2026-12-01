@@ -13,12 +13,92 @@ INVITE_CODE_VALIDATOR = RegexValidator(
 )
 
 
+class ProjectTemplate(models.Model):
+    template_id = models.BigAutoField(primary_key=True)
+    name = models.CharField(max_length=100, unique=True)
+    description = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [
+            models.CheckConstraint(
+                condition=GreaterThan(Trim("name"), Value("")),
+                name="project_template_name_not_blank",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.name and not self.name.strip():
+            raise ValidationError({"name": "Template name cannot be blank."})
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.name
+
+
+class TemplatePhase(models.Model):
+    template_phase_id = models.BigAutoField(primary_key=True)
+    template = models.ForeignKey(
+        ProjectTemplate,
+        on_delete=models.CASCADE,
+        related_name="phases",
+    )
+    name = models.CharField(max_length=100)
+    description = models.TextField(blank=True)
+    sequence_order = models.PositiveIntegerField()
+
+    class Meta:
+        ordering = ["sequence_order", "template_phase_id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=GreaterThan(Trim("name"), Value("")),
+                name="template_phase_name_not_blank",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(sequence_order__gte=1),
+                name="template_phase_sequence_order_gte_1",
+            ),
+            models.UniqueConstraint(
+                fields=["template", "sequence_order"],
+                name="unique_template_phase_order",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.name and not self.name.strip():
+            raise ValidationError({"name": "Template phase name cannot be blank."})
+        if self.sequence_order is not None and self.sequence_order < 1:
+            raise ValidationError(
+                {"sequence_order": "Sequence order must be at least 1."}
+            )
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.template.name} - {self.sequence_order}. {self.name}"
+
+
 class Project(models.Model):
     project_id = models.BigAutoField(primary_key=True)
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.RESTRICT,
         related_name="owned_projects",
+    )
+    template = models.ForeignKey(
+        ProjectTemplate,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="projects",
     )
     name = models.CharField(max_length=150)
     description = models.TextField(blank=True)

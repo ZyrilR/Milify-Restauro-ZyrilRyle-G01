@@ -14,12 +14,20 @@ from django.views.decorators.http import require_POST
 
 from .forms import (
     MilestoneForm,
+    ProjectCreateForm,
     ProjectForm,
     ProjectInviteCodeForm,
     ProjectPhaseForm,
     ProjectUsernameInviteForm,
 )
-from .models import Milestone, Project, ProjectInvitation, ProjectMember, ProjectPhase
+from .models import (
+    Milestone,
+    Project,
+    ProjectInvitation,
+    ProjectMember,
+    ProjectPhase,
+    ProjectTemplate,
+)
 
 INVITE_CODE_MAX_ATTEMPTS = 5
 INVITE_CODE_LOCKOUT_SECONDS = 300
@@ -44,17 +52,31 @@ def owner_create_project(request):
         return redirect("dashboard")
 
     if request.method == "POST":
-        form = ProjectForm(request.POST)
+        form = ProjectCreateForm(request.POST)
         if form.is_valid():
-            project = form.save(commit=False)
-            project.owner = request.user
-            project.save()
+            with transaction.atomic():
+                project = form.save(commit=False)
+                project.owner = request.user
+                project.save()
+                if project.template is not None:
+                    for template_phase in project.template.phases.all():
+                        ProjectPhase.objects.create(
+                            project=project,
+                            name=template_phase.name,
+                            description=template_phase.description,
+                            sequence_order=template_phase.sequence_order,
+                        )
             messages.success(request, "Project created successfully.")
             return redirect("owner_project_detail", pk=project.pk)
     else:
-        form = ProjectForm()
+        form = ProjectCreateForm()
 
-    return render(request, "projects/project_form.html", {"form": form})
+    templates = ProjectTemplate.objects.prefetch_related("phases")
+    return render(
+        request,
+        "projects/project_form.html",
+        {"form": form, "templates": templates},
+    )
 
 
 def _owned_project(request, pk):
@@ -62,7 +84,7 @@ def _owned_project(request, pk):
         messages.error(request, "Only project owners can manage projects.")
         return None
     return get_object_or_404(
-        Project.objects.select_related("owner"),
+        Project.objects.select_related("owner", "template"),
         pk=pk,
         owner=request.user,
     )
@@ -544,7 +566,7 @@ def member_project_detail(request, pk):
         return redirect("dashboard")
 
     membership = get_object_or_404(
-        ProjectMember.objects.select_related("project", "project__owner"),
+        ProjectMember.objects.select_related("project", "project__owner", "project__template"),
         project_id=pk,
         user=request.user,
     )
