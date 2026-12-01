@@ -26,5 +26,25 @@
                 <a class="button-link password-link" href="{% if project %}{% url 'owner_project_detail' project.pk %}{% else %}{% url 'owner_dashboard' %}{% endif %}">Cancel</a>
             </form>
         </section>
+        {% if not project and templates %}
+            <section class="panel" aria-labelledby="templates-overview-title">
+                <h2 id="templates-overview-title">Predefined templates</h2>
+                <p class="intro" style="margin-bottom: 18px;">Choose a template above to automatically set up these starting phases.</p>
+                {% for template in templates %}
+                    <article class="phase-card">
+                        <h3>{{ template.name }}</h3>
+                        {% if template.description %}<p class="project-description">{{ template.description }}</p>{% endif %}
+                        {% with template_phases=template.phases.all %}
+                            {% if template_phases %}
+                                <p class="project-date" style="white-space: normal; margin-top: 8px;">
+                                    Phases:
+                                    {% for phase in template_phases %}{{ phase.sequence_order }}. {{ phase.name }}{% if not forloop.last %} &rarr; {% endif %}{% endfor %}
+                                </p>
+                            {% endif %}
+                        {% endwith %}
+                    </article>
+                {% endfor %}
+            </section>
+        {% endif %}
     </main>
 {% endblock %}

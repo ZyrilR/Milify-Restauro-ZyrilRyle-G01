@@ -9,6 +9,61 @@ urlpatterns = [
     path("owner/projects/<int:pk>/edit/", views.owner_edit_project, name="owner_edit_project"),
     path("owner/projects/<int:pk>/delete/", views.owner_delete_project, name="owner_delete_project"),
     path(
+        "owner/projects/<int:project_pk>/phases/new/",
+        views.owner_create_phase,
+        name="owner_create_phase",
+    ),
+    path(
+        "owner/projects/<int:project_pk>/phases/<int:pk>/edit/",
+        views.owner_edit_phase,
+        name="owner_edit_phase",
+    ),
+    path(
+        "owner/projects/<int:project_pk>/phases/<int:pk>/delete/",
+        views.owner_delete_phase,
+        name="owner_delete_phase",
+    ),
+    path(
+        "owner/projects/<int:project_pk>/phases/<int:phase_pk>/milestones/new/",
+        views.owner_create_milestone,
+        name="owner_create_milestone",
+    ),
+    path(
+        "owner/projects/<int:project_pk>/milestones/<int:pk>/edit/",
+        views.owner_edit_milestone,
+        name="owner_edit_milestone",
+    ),
+    path(
+        "owner/projects/<int:project_pk>/milestones/<int:pk>/delete/",
+        views.owner_delete_milestone,
+        name="owner_delete_milestone",
+    ),
+    path(
+        "owner/projects/<int:project_pk>/milestones/<int:milestone_pk>/tasks/new/",
+        views.owner_create_task,
+        name="owner_create_task",
+    ),
+    path(
+        "owner/projects/<int:project_pk>/tasks/<int:pk>/edit/",
+        views.owner_edit_task,
+        name="owner_edit_task",
+    ),
+    path(
+        "owner/projects/<int:project_pk>/tasks/<int:pk>/delete/",
+        views.owner_delete_task,
+        name="owner_delete_task",
+    ),
+    path(
+        "owner/projects/<int:project_pk>/members/<int:pk>/remove/",
+        views.owner_remove_member,
+        name="owner_remove_member",
+    ),
+    path(
+        "owner/projects/<int:project_pk>/invitations/<int:pk>/cancel/",
+        views.owner_cancel_invitation,
+        name="owner_cancel_invitation",
+    ),
+    path(
         "owner/projects/<int:pk>/invite-user/",
         views.owner_invite_by_username,
         name="owner_invite_by_username",
@@ -17,6 +72,12 @@ urlpatterns = [
         "owner/projects/<int:pk>/generate-invite-code/",
         views.owner_generate_invite_code,
         name="owner_generate_invite_code",
+    ),
+    path("member/projects/<int:pk>/", views.member_project_detail, name="member_project_detail"),
+    path(
+        "member/tasks/<int:pk>/status/",
+        views.member_update_task_status,
+        name="member_update_task_status",
     ),
     path("member/join-project/", views.member_join_project, name="member_join_project"),
     path("member/invitations/", views.member_invitations, name="member_invitations"),
