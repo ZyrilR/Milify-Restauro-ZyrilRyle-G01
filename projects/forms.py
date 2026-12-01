@@ -2,7 +2,7 @@ import re
 
 from django import forms
 
-from .models import Milestone, Project, ProjectPhase
+from .models import Milestone, Project, ProjectPhase, ProjectTemplate
 
 
 INVITE_CODE_PATTERN = re.compile(r"^[A-Z0-9]{6}$")
@@ -39,6 +39,20 @@ class ProjectForm(forms.ModelForm):
 
     def clean_description(self):
         return self.cleaned_data.get("description", "").strip()
+
+
+class ProjectCreateForm(ProjectForm):
+    class Meta(ProjectForm.Meta):
+        fields = ("name", "template", "description")
+        help_texts = {
+            "template": "Optional. Selecting a template automatically creates its predefined phases.",
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["template"].required = False
+        self.fields["template"].empty_label = "No template (start blank)"
+        self.fields["template"].queryset = ProjectTemplate.objects.order_by("name")
 
 
 class ProjectUsernameInviteForm(forms.Form):

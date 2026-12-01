@@ -1,11 +1,29 @@
 from django.contrib import admin
 
-from .models import Milestone, Project, ProjectInvitation, ProjectMember, ProjectPhase
+from .models import (
+    Milestone,
+    Project,
+    ProjectInvitation,
+    ProjectMember,
+    ProjectPhase,
+    ProjectTemplate,
+    TemplatePhase,
+)
+
+
+@admin.register(ProjectTemplate)
+class ProjectTemplateAdmin(admin.ModelAdmin):
+    list_display = ["name", "created_at"]
+
+
+@admin.register(TemplatePhase)
+class TemplatePhaseAdmin(admin.ModelAdmin):
+    list_display = ["template", "sequence_order", "name"]
 
 
 @admin.register(Project)
 class ProjectAdmin(admin.ModelAdmin):
-    list_display = ["name", "owner", "invite_code", "created_at", "updated_at"]
+    list_display = ["name", "owner", "template", "invite_code", "created_at", "updated_at"]
 
 
 @admin.register(ProjectMember)

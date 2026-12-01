@@ -9,7 +9,15 @@ from django.template.loader import render_to_string
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from .models import Milestone, Project, ProjectInvitation, ProjectMember, ProjectPhase
+from .models import (
+    Milestone,
+    Project,
+    ProjectInvitation,
+    ProjectMember,
+    ProjectPhase,
+    ProjectTemplate,
+    TemplatePhase,
+)
 
 
 User = get_user_model()
@@ -1296,3 +1304,198 @@ class MemberManagementAndProjectViewTests(TestCase):
             reverse("dashboard"),
             fetch_redirect_response=False,
         )
+
+
+class ProjectTemplateModelTests(TestCase):
+    def test_default_templates_and_phases_are_seeded_by_migration(self):
+        expected_templates = [
+            "Web Application",
+            "Mobile Application",
+            "API / Backend Service",
+            "Capstone / Research System",
+        ]
+        for name in expected_templates:
+            template = ProjectTemplate.objects.get(name=name)
+            self.assertEqual(template.phases.count(), 5)
+            orders = list(template.phases.values_list("sequence_order", flat=True))
+            self.assertEqual(orders, [1, 2, 3, 4, 5])
+
+    def test_template_name_must_be_unique_and_non_blank(self):
+        with self.assertRaises(ValidationError):
+            ProjectTemplate.objects.create(name="   ")
+
+        with self.assertRaises(ValidationError):
+            ProjectTemplate.objects.create(name="Web Application")
+
+    def test_template_phase_rules_are_enforced(self):
+        template = ProjectTemplate.objects.create(name="Desktop Application")
+
+        with self.assertRaises(ValidationError):
+            TemplatePhase.objects.create(
+                template=template,
+                name="   ",
+                sequence_order=1,
+            )
+
+        with self.assertRaises(ValidationError):
+            TemplatePhase.objects.create(
+                template=template,
+                name="Zero",
+                sequence_order=0,
+            )
+
+        TemplatePhase.objects.create(
+            template=template,
+            name="Setup",
+            sequence_order=1,
+        )
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                TemplatePhase.objects.bulk_create(
+                    [
+                        TemplatePhase(
+                            template=template,
+                            name="Duplicate Order",
+                            sequence_order=1,
+                        )
+                    ]
+                )
+
+    def test_deleting_template_cascades_template_phases_and_sets_project_null(self):
+        owner = User.objects.create_user(
+            username="template-owner",
+            email="template-owner@example.com",
+            full_name="Template Owner",
+            role=User.Role.OWNER,
+        )
+        template = ProjectTemplate.objects.create(name="Temporary Template")
+        template_phase = TemplatePhase.objects.create(
+            template=template,
+            name="Stage One",
+            sequence_order=1,
+        )
+        project = Project.objects.create(
+            owner=owner,
+            template=template,
+            name="Templated Project",
+        )
+        project_phase = ProjectPhase.objects.create(
+            project=project,
+            name=template_phase.name,
+            sequence_order=1,
+        )
+
+        template.delete()
+        project.refresh_from_db()
+
+        self.assertIsNone(project.template)
+        self.assertFalse(TemplatePhase.objects.filter(pk=template_phase.pk).exists())
+        self.assertTrue(ProjectPhase.objects.filter(pk=project_phase.pk).exists())
+
+
+class ProjectTemplateViewTests(TestCase):
+    def setUp(self):
+        self.password = "MilifySafePass!42"
+        self.owner = User.objects.create_user(
+            username="tpl-owner",
+            email="tpl-owner@example.com",
+            full_name="Template Owner",
+            password=self.password,
+            role=User.Role.OWNER,
+        )
+        self.member = User.objects.create_user(
+            username="tpl-member",
+            email="tpl-member@example.com",
+            full_name="Template Member",
+            password=self.password,
+            role=User.Role.MEMBER,
+        )
+
+    def test_owner_creating_project_with_template_copies_phases(self):
+        template = ProjectTemplate.objects.get(name="Web Application")
+        self.client.force_login(self.owner)
+
+        response = self.client.post(
+            reverse("owner_create_project"),
+            {
+                "name": "Student Marketplace",
+                "template": template.pk,
+                "description": "Campus marketplace app",
+            },
+            follow=True,
+        )
+
+        project = Project.objects.get(name="Student Marketplace")
+        self.assertRedirects(
+            response,
+            reverse("owner_project_detail", args=[project.pk]),
+        )
+        self.assertEqual(project.template, template)
+        self.assertEqual(project.phases.count(), 5)
+        self.assertContains(response, "Web Application")
+        self.assertContains(response, "1. Planning &amp; Requirements")
+        self.assertContains(response, "5. Deployment")
+
+        ProjectMember.objects.create(project=project, user=self.member)
+        self.client.force_login(self.member)
+        member_response = self.client.get(
+            reverse("member_project_detail", args=[project.pk])
+        )
+        self.assertContains(member_response, "Web Application")
+        self.assertContains(member_response, "1. Planning &amp; Requirements")
+
+    def test_owner_creating_project_without_template_starts_blank(self):
+        self.client.force_login(self.owner)
+
+        response = self.client.post(
+            reverse("owner_create_project"),
+            {
+                "name": "Custom Blank Project",
+                "template": "",
+                "description": "No template selected",
+            },
+            follow=True,
+        )
+
+        project = Project.objects.get(name="Custom Blank Project")
+        self.assertRedirects(
+            response,
+            reverse("owner_project_detail", args=[project.pk]),
+        )
+        self.assertIsNone(project.template)
+        self.assertEqual(project.phases.count(), 0)
+        self.assertContains(response, "None (Custom)")
+
+    def test_editing_project_keeps_template_and_does_not_overwrite_phases(self):
+        template = ProjectTemplate.objects.get(name="API / Backend Service")
+        self.client.force_login(self.owner)
+        self.client.post(
+            reverse("owner_create_project"),
+            {
+                "name": "Inventory API",
+                "template": template.pk,
+                "description": "Initial description",
+            },
+        )
+        project = Project.objects.get(name="Inventory API")
+        project.phases.filter(sequence_order=5).delete()
+
+        edit_get = self.client.get(reverse("owner_edit_project", args=[project.pk]))
+        self.assertNotContains(edit_get, 'name="template"')
+
+        edit_post = self.client.post(
+            reverse("owner_edit_project", args=[project.pk]),
+            {
+                "name": "Inventory Service v2",
+                "description": "Updated description",
+            },
+            follow=True,
+        )
+        self.assertRedirects(
+            edit_post,
+            reverse("owner_project_detail", args=[project.pk]),
+        )
+        project.refresh_from_db()
+        self.assertEqual(project.name, "Inventory Service v2")
+        self.assertEqual(project.template, template)
+        self.assertEqual(project.phases.count(), 4)

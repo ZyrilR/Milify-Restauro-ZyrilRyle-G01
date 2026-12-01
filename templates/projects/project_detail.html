@@ -17,6 +17,7 @@
             <h2 id="project-details-title">Project details</h2>
             <dl class="profile-details">
                 <div><dt>Owner</dt><dd>{{ project.owner.full_name|default:project.owner.username }}</dd></div>
+                <div><dt>Template</dt><dd>{{ project.template.name|default:"None (Custom)" }}</dd></div>
                 <div><dt>Created</dt><dd>{{ project.created_at|date:"M j, Y" }}</dd></div>
                 <div><dt>Last updated</dt><dd>{{ project.updated_at|date:"M j, Y" }}</dd></div>
             </dl>
