@@ -135,10 +135,16 @@ class DashboardRoleTests(TestCase):
         owner_sidebar = owner_html.split("</aside>", 1)[0]
         self.assertContains(owner_resp, 'id="app-sidebar"')
         self.assertContains(owner_resp, 'id="sidebar-projects-disclosure"')
+        self.assertIn("data-sidebar-collapse", owner_sidebar)
+        self.assertNotIn("New project", owner_sidebar)
+        self.assertContains(owner_resp, 'class="overview-strip"')
+        self.assertContains(owner_resp, 'class="project-card"')
         self.assertIn(
             reverse("owner_project_detail", args=[owned_project.pk]),
             owner_sidebar,
         )
+        self.assertIn('id="sidebar-inbox-link"', owner_sidebar)
+        self.assertIn(reverse("owner_inbox"), owner_sidebar)
         self.assertNotIn('class="inbox-button', owner_html)
         self.assertNotContains(owner_resp, "Join project")
 
@@ -148,17 +154,23 @@ class DashboardRoleTests(TestCase):
         member_sidebar = member_html.split("</aside>", 1)[0]
         self.assertContains(member_resp, 'id="app-sidebar"')
         self.assertContains(member_resp, 'id="sidebar-projects-disclosure"')
+        self.assertIn("data-sidebar-collapse", member_sidebar)
+        self.assertContains(member_resp, 'class="overview-strip"')
+        self.assertContains(member_resp, 'class="project-card"')
         self.assertIn(
             reverse("member_project_detail", args=[joined_project.pk]),
             member_sidebar,
         )
         self.assertNotIn(reverse("member_join_project"), member_sidebar)
-        self.assertContains(member_resp, 'class="inbox-button"')
-        self.assertContains(member_resp, '<span class="inbox-badge">1</span>')
+        self.assertIn('id="sidebar-inbox-link"', member_sidebar)
+        self.assertIn(reverse("member_invitations"), member_sidebar)
+        self.assertIn('<span class="sidebar-inbox-badge">1</span>', member_sidebar)
+        self.assertNotIn('class="inbox-button', member_html)
         self.assertContains(member_resp, "Join project")
 
         inbox_resp = self.client.get(reverse("member_invitations"))
-        self.assertContains(inbox_resp, 'class="inbox-button is-active"')
+        inbox_sidebar = inbox_resp.content.decode().split("</aside>", 1)[0]
+        self.assertIn('aria-current="page"', inbox_sidebar)
         self.assertContains(inbox_resp, reverse("member_join_project"))
         self.assertContains(inbox_resp, "Join project")
 

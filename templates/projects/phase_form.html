@@ -1,31 +1,42 @@
 {% extends "base.html" %}
 
 {% block title %}{% if phase %}Edit {{ phase.name }}{% else %}Add phase{% endif %} | Milify{% endblock %}
-{% block topbar_context %}Projects{% endblock %}
+
+{% block page_back %}
+    <a class="back-link" href="{% if phase and next_target == 'phase' %}{% url 'owner_phase_detail' project.pk phase.pk %}{% else %}{% url 'owner_project_detail' project.pk %}{% endif %}">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="15 18 9 12 15 6"></polyline>
+        </svg>
+        <span>Back to {% if phase and next_target == 'phase' %}{{ phase.name }}{% else %}{{ project.name }}{% endif %}</span>
+    </a>
+{% endblock %}
 
 {% block content %}
     <main class="workspace">
         <div class="page-header">
             <div>
                 <h1>{% if phase %}Edit phase{% else %}Add phase{% endif %}</h1>
-                <p class="intro">{% if phase %}Update this phase in {{ project.name }}.{% else %}Organize a new stage of work in {{ project.name }}.{% endif %}</p>
+                <p class="intro">{% if phase %}Update this phase in {{ project.name }}.{% else %}Organize a new stage of work in {{ project.name }}. Drag phase cards on the board to reorder them anytime.{% endif %}</p>
             </div>
         </div>
         <section class="panel form-panel" aria-labelledby="phase-form-title">
             <h2 id="phase-form-title">{% if phase %}Phase details{% else %}New phase{% endif %}</h2>
             <form method="post">
                 {% csrf_token %}
+                {% if next_target %}<input type="hidden" name="next" value="{{ next_target }}">{% endif %}
                 {% if form.non_field_errors %}<div class="error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
-                {% for field in form %}
-                    <div class="field">
-                        {{ field.label_tag }}{{ field }}
-                        {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
-                        {% for error in field.errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
-                    </div>
-                {% endfor %}
+                <div class="field">
+                    {{ form.name.label_tag }}{{ form.name }}
+                    {% for error in form.name.errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
+                </div>
+                <div class="field">
+                    {{ form.description.label_tag }}{{ form.description }}
+                    {% for error in form.description.errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
+                </div>
+                {% for error in form.sequence_order.errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
                 <div class="form-actions">
                     <button class="submit" type="submit">{% if phase %}Save changes{% else %}Add phase{% endif %}</button>
-                    <a class="button-link button-secondary" href="{% url 'owner_project_detail' project.pk %}">Cancel</a>
+                    <a class="button-link button-secondary" href="{% if phase and next_target == 'phase' %}{% url 'owner_phase_detail' project.pk phase.pk %}{% else %}{% url 'owner_project_detail' project.pk %}{% endif %}">Cancel</a>
                 </div>
             </form>
         </section>

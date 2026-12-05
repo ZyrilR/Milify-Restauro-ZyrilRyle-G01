@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+
+{% block title %}{{ phase.sequence_order }}. {{ phase.name }} | {{ project.name }} | Milify{% endblock %}
+
+{% block page_back %}
+    <a class="back-link" href="{% url 'member_project_detail' project.pk %}">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="15 18 9 12 15 6"></polyline>
+        </svg>
+        <span>Back to {{ project.name }}</span>
+    </a>
+{% endblock %}
+
+{% block content %}
+    <main class="workspace">
+        <section class="project-hero" aria-labelledby="member-phase-title">
+            <div class="project-hero-top">
+                <div>
+                    <h1 id="member-phase-title">{{ phase.sequence_order }}. {{ phase.name }}</h1>
+                    <p class="intro">{{ phase.description|default:"No phase description yet." }}</p>
+                </div>
+            </div>
+        </section>
+        {% for message in messages %}
+            <p class="message{% if 'error' in message.tags %} error{% endif %}" role="{% if 'error' in message.tags %}alert{% else %}status{% endif %}">{{ message }}</p>
+        {% endfor %}
+        <section aria-labelledby="member-phase-milestones-title">
+            <div class="section-header">
+                <div>
+                    <h2 id="member-phase-milestones-title">Milestones &amp; tasks</h2>
+                    <p class="reorder-hint">Click any task card to inspect details or update your assigned task status.</p>
+                </div>
+            </div>
+            {% with milestones=phase.milestones.all %}
+                {% if milestones %}
+                    <div class="milestone-board">
+                        {% for milestone in milestones %}
+                            <article class="milestone-board-card">
+                                <div class="milestone-card-head">
+                                    <div class="milestone-card-heading">
+                                        <h3 class="milestone-card-title">{{ milestone.name }}</h3>
+                                        <span class="status-badge {% if milestone.status == 'COMPLETED' %}status-completed{% elif milestone.status == 'IN_PROGRESS' %}status-in-progress{% else %}status-not-started{% endif %}">{{ milestone.get_status_display }}</span>
+                                    </div>
+                                </div>
+                                {% if milestone.description or milestone.due_date %}
+                                    <div class="milestone-card-meta">
+                                        {% if milestone.description %}<p class="project-description">{{ milestone.description }}</p>{% endif %}
+                                        {% if milestone.due_date %}<p class="project-date">Due {{ milestone.due_date|date:"M j, Y" }}</p>{% endif %}
+                                    </div>
+                                {% endif %}
+                                {% with tasks=milestone.tasks.all %}
+                                    {% if tasks %}
+                                        <ul class="task-card-list">
+                                            {% for task in tasks %}
+                                                <li class="task-card-item is-clickable">
+                                                    <div class="task-card-head">
+                                                        <button
+                                                            type="button"
+                                                            class="card-stretched-link task-title-btn"
+                                                            data-member-task-modal-open
+                                                            data-milestone-name="{{ milestone.name }}"
+                                                            data-task-title="{{ task.title }}"
+                                                            data-task-status="{{ task.status }}"
+                                                            data-task-status-label="{{ task.get_status_display }}"
+                                                            data-task-priority="{{ task.priority }}"
+                                                            data-task-priority-label="{{ task.get_priority_display }}"
+                                                            data-task-deadline="{% if task.deadline %}{{ task.deadline|date:'M j, Y' }}{% else %}No deadline{% endif %}"
+                                                            data-task-description="{{ task.description }}"
+                                                            data-task-assignees="{% with assignments=task.assignments.all %}{% if assignments %}{% for assignment in assignments %}@{{ assignment.project_member.user.username }}{% if not forloop.last %}, {% endif %}{% endfor %}{% else %}Unassigned{% endif %}{% endwith %}"
+                                                            data-can-update="{% if task.pk in assigned_task_ids %}1{% else %}0{% endif %}"
+                                                            data-status-url="{% url 'member_update_task_status' task.pk %}"
+                                                        >{{ task.title }}</button>
+                                                    </div>
+                                                    <div class="task-card-badges">
+                                                        <span class="status-badge {% if task.status == 'COMPLETED' %}status-completed{% elif task.status == 'IN_PROGRESS' %}status-in-progress{% else %}status-not-started{% endif %}">{{ task.get_status_display }}</span>
+                                                        <span class="priority-badge {% if task.priority == 'HIGH' %}priority-high{% elif task.priority == 'MEDIUM' %}priority-medium{% else %}priority-low{% endif %}">{{ task.get_priority_display }}</span>
+                                                    </div>
+                                                    {% if task.description %}<p class="project-description mt-sm">{{ task.description }}</p>{% endif %}
+                                                    <p class="project-date wrap-text mt-sm">
+                                                        {% if task.deadline %}Due {{ task.deadline|date:"M j, Y" }} &middot; {% endif %}
+                                                        Assigned:
+                                                        {% with assignments=task.assignments.all %}
+                                                            {% if assignments %}
+                                                                {% for assignment in assignments %}@{{ assignment.project_member.user.username }}{% if not forloop.last %}, {% endif %}{% endfor %}
+                                                            {% else %}
+                                                                Unassigned
+                                                            {% endif %}
+                                                        {% endwith %}
+                                                    </p>
+                                                    {% if task.pk in assigned_task_ids %}
+                                                        <form class="inline-status-form card-interactive mt-sm" method="post" action="{% url 'member_update_task_status' task.pk %}">
+                                                            {% csrf_token %}
+                                                            <input type="hidden" name="next" value="phase">
+                                                            <select name="status" aria-label="Status for {{ task.title }}">
+                                                                {% for value, label in task_status_choices %}
+                                                                    <option value="{{ value }}"{% if task.status == value %} selected{% endif %}>{{ label }}</option>
+                                                                {% endfor %}
+                                                            </select>
+                                                            <button class="submit button-small" type="submit">Update</button>
+                                                        </form>
+                                                    {% endif %}
+                                                </li>
+                                            {% endfor %}
+                                        </ul>
+                                    {% else %}
+                                        <p class="project-date">No tasks in this milestone yet.</p>
+                                    {% endif %}
+                                    <div class="milestone-card-footer">
+                                        <span>{{ tasks|length }} task{{ tasks|length|pluralize }}</span>
+                                    </div>
+                                {% endwith %}
+                            </article>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <div class="panel empty-state">
+                        <p>No milestones in this phase yet.</p>
+                    </div>
+                {% endif %}
+            {% endwith %}
+        </section>
+
+        <dialog class="modal-dialog" id="member-task-modal" aria-labelledby="member-task-modal-title">
+            <div class="modal-header">
+                <div>
+                    <p class="project-date" id="member-task-modal-milestone"></p>
+                    <h2 id="member-task-modal-title">Task details</h2>
+                </div>
+                <button type="button" class="icon-btn" data-dialog-close aria-label="Close task dialog" title="Close">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div class="inline-actions" id="member-task-modal-badges"></div>
+                <div class="modal-meta-row mt-md">
+                    <span>Due: <strong id="member-task-modal-deadline"></strong></span>
+                    <span>Assigned: <strong id="member-task-modal-assignees"></strong></span>
+                </div>
+                <p class="project-description mt-md" id="member-task-modal-description"></p>
+                <form class="mt-lg" method="post" id="member-task-modal-form" hidden>
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="phase">
+                    <div class="field">
+                        <label for="member-modal-task-status">Update your status:</label>
+                        <select name="status" id="member-modal-task-status">
+                            {% for value, label in task_status_choices %}
+                                <option value="{{ value }}">{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-actions">
+                        <button class="submit" type="submit">Update status</button>
+                        <button class="button-link button-secondary" type="button" data-dialog-close>Close</button>
+                    </div>
+                </form>
+            </div>
+        </dialog>
+    </main>
+{% endblock %}

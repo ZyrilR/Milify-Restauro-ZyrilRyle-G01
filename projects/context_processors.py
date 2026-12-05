@@ -61,5 +61,6 @@ def workspace_navigation(request):
         "nav_project_url_name": nav_project_url_name,
         "active_project_id": active_project_id,
         "pending_invitations_count": pending_invitations_count,
+        "inbox_badge_count": pending_invitations_count,
         "current_url_name": url_name,
     }

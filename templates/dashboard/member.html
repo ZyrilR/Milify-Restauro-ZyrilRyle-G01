@@ -17,12 +17,69 @@
         {% for message in messages %}
             <p class="message{% if 'error' in message.tags %} error{% endif %}" role="{% if 'error' in message.tags %}alert{% else %}status{% endif %}">{{ message }}</p>
         {% endfor %}
-        <section class="panel" aria-labelledby="projects-title">
-            <div class="section-header">
-                <div>
-                    <h2 id="projects-title">Projects you’ve joined</h2>
-                    <p class="intro">Workspaces shared with you by project owners.</p>
+        <section class="overview-strip" aria-label="Workspace overview">
+            <article class="overview-panel">
+                <div class="overview-panel-head">
+                    <h2>My tasks due</h2>
+                    {% if workspace_overview.overdue_tasks_count %}
+                        <span class="priority-badge priority-high">{{ workspace_overview.overdue_tasks_count }} overdue</span>
+                    {% elif workspace_overview.due_tasks_total %}
+                        <span class="overview-count">{{ workspace_overview.due_tasks_total }} scheduled</span>
+                    {% endif %}
                 </div>
+                {% if workspace_overview.due_tasks %}
+                    <ul class="overview-due-list">
+                        {% for task in workspace_overview.due_tasks %}
+                            <li class="overview-due-item">
+                                <a class="overview-due-link" href="{% url 'member_phase_detail' task.milestone.phase.project_id task.milestone.phase_id %}">
+                                    <div class="overview-due-main">
+                                        <div class="overview-due-title-row">
+                                            <span class="overview-due-title">{{ task.title }}</span>
+                                            <span class="priority-badge {% if task.priority == 'HIGH' %}priority-high{% elif task.priority == 'MEDIUM' %}priority-medium{% else %}priority-low{% endif %}">{{ task.get_priority_display }}</span>
+                                        </div>
+                                        <p class="overview-due-meta">{{ task.milestone.phase.project.name }} &middot; {{ task.milestone.name }}</p>
+                                    </div>
+                                    <span class="overview-due-date{% if task.is_overdue %} is-overdue{% elif task.is_due_today %} is-today{% endif %}">
+                                        {% if task.is_overdue %}Overdue &middot; {{ task.deadline|date:"M j" }}{% elif task.is_due_today %}Due today{% else %}{{ task.deadline|date:"M j, Y" }}{% endif %}
+                                    </span>
+                                </a>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p class="overview-due-empty">No upcoming deadlines on your assigned tasks.</p>
+                {% endif %}
+            </article>
+            <article class="overview-panel">
+                <div class="overview-panel-head">
+                    <h2>Recent updates</h2>
+                    <a class="overview-panel-link" href="{% url 'member_invitations' %}">{% if pending_invitations_count %}{{ pending_invitations_count }} pending &rarr;{% else %}Open inbox &rarr;{% endif %}</a>
+                </div>
+                {% if workspace_overview.recent_updates %}
+                    <ul class="overview-due-list">
+                        {% for task in workspace_overview.recent_updates %}
+                            <li class="overview-due-item">
+                                <a class="overview-due-link" href="{% url 'member_phase_detail' task.milestone.phase.project_id task.milestone.phase_id %}">
+                                    <div class="overview-due-main">
+                                        <div class="overview-due-title-row">
+                                            <span class="overview-due-title">{{ task.title }}</span>
+                                            <span class="status-badge {% if task.status == 'COMPLETED' %}status-completed{% elif task.status == 'IN_PROGRESS' %}status-in-progress{% else %}status-not-started{% endif %}">{{ task.get_status_display }}</span>
+                                        </div>
+                                        <p class="overview-due-meta">{{ task.milestone.phase.project.name }} &middot; {% with assignments=task.assignments.all %}{% if assignments %}{% for assignment in assignments %}@{{ assignment.project_member.user.username }}{% if not forloop.last %}, {% endif %}{% endfor %}{% else %}Unassigned{% endif %}{% endwith %}</p>
+                                    </div>
+                                    <span class="overview-due-date">{{ task.updated_at|date:"M j" }}</span>
+                                </a>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p class="overview-due-empty">No recent task updates across your teams yet.</p>
+                {% endif %}
+            </article>
+        </section>
+        <section aria-labelledby="projects-title">
+            <div class="section-header">
+                <h2 id="projects-title">Projects you’ve joined</h2>
             </div>
             <form class="search-bar" method="get" action="{% url 'member_dashboard' %}">
                 <input type="search" name="q" value="{{ project_query }}" placeholder="Search joined projects by name..." aria-label="Search joined projects by name">
@@ -32,13 +89,25 @@
                 {% endif %}
             </form>
             {% if memberships %}
-                <ul class="project-list">
+                <ul class="project-cards-grid">
                     {% for membership in memberships %}
-                        <li class="project-item">
+                        <li class="project-card">
                             <div>
-                                <h2><a href="{% url 'member_project_detail' membership.project.pk %}">{{ membership.project.name }}</a></h2>
-                                {% if membership.project.description %}<p class="project-description">{{ membership.project.description }}</p>{% endif %}
-                                <p class="project-date">Owner: {{ membership.project.owner.full_name|default:membership.project.owner.username }}</p>
+                                <div class="project-card-top">
+                                    <span class="template-pill">{{ membership.project.template.name|default:"Custom" }}</span>
+                                    <a class="icon-btn card-interactive" href="{% url 'project_progress_report' membership.project.pk %}" title="Progress report" aria-label="Progress report for {{ membership.project.name }}">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <line x1="18" y1="20" x2="18" y2="10"></line>
+                                            <line x1="12" y1="20" x2="12" y2="4"></line>
+                                            <line x1="6" y1="20" x2="6" y2="14"></line>
+                                        </svg>
+                                    </a>
+                                </div>
+                                <h3 class="project-card-title"><a class="card-stretched-link" href="{% url 'member_project_detail' membership.project.pk %}">{{ membership.project.name }}</a></h3>
+                                <p class="project-card-desc">{{ membership.project.description|default:"No project description yet." }}</p>
+                                <p class="project-date mt-sm">Owner: {{ membership.project.owner.full_name|default:membership.project.owner.username }}</p>
+                            </div>
+                            <div>
                                 <div class="progress-block">
                                     <p class="project-date wrap-text">
                                         Tasks: {{ membership.progress.completed_tasks }}/{{ membership.progress.total_tasks }} ({{ membership.progress.task_percent }}%) &middot;
@@ -46,13 +115,24 @@
                                     </p>
                                     <div class="progress-track" aria-hidden="true"><div class="progress-fill" style="width: {{ membership.progress.task_percent }}%;"></div></div>
                                 </div>
+                                <div class="project-card-footer mt-md">
+                                    <span class="card-meta-count">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+                                            <circle cx="9" cy="7" r="4"></circle>
+                                            <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
+                                            <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                                        </svg>
+                                        {{ membership.member_count }} member{{ membership.member_count|pluralize }}
+                                    </span>
+                                    <span>Joined {{ membership.joined_at|date:"M j, Y" }}</span>
+                                </div>
                             </div>
-                            <p class="project-date">Joined {{ membership.joined_at|date:"M j, Y" }}</p>
                         </li>
                     {% endfor %}
                 </ul>
             {% else %}
-                <div class="empty-state">
+                <div class="panel empty-state">
                     {% if project_query %}
                         <h2>No matching projects</h2>
                         <p>No joined projects match "{{ project_query }}".</p>
@@ -63,7 +143,7 @@
                 </div>
             {% endif %}
         </section>
-        <section class="panel" aria-labelledby="my-tasks-title">
+        <section class="panel mt-lg" aria-labelledby="my-tasks-title">
             <h2 class="panel-heading" id="my-tasks-title">My assigned tasks</h2>
             {% if assigned_tasks %}
                 <ul class="project-list">

@@ -1,7 +1,15 @@
 {% extends "base.html" %}
 
 {% block title %}Delete {{ phase.name }} | Milify{% endblock %}
-{% block topbar_context %}Projects{% endblock %}
+
+{% block page_back %}
+    <a class="back-link" href="{% url 'owner_phase_detail' project.pk phase.pk %}">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="15 18 9 12 15 6"></polyline>
+        </svg>
+        <span>Back to {{ phase.name }}</span>
+    </a>
+{% endblock %}
 
 {% block content %}
     <main class="workspace">
@@ -11,13 +19,13 @@
                 <p class="intro">This action cannot be undone.</p>
             </div>
         </div>
-        <section class="panel" aria-labelledby="delete-phase-title">
+        <section class="panel form-panel" aria-labelledby="delete-phase-title">
             <h2 id="delete-phase-title">Delete "{{ phase.sequence_order }}. {{ phase.name }}"?</h2>
             <p class="intro">This phase and all of its milestones in {{ project.name }} will be permanently removed.</p>
             <form method="post" class="form-actions">
                 {% csrf_token %}
                 <button class="submit button-danger" type="submit">Delete phase</button>
-                <a class="button-link button-secondary" href="{% url 'owner_project_detail' project.pk %}">Cancel</a>
+                <a class="button-link button-secondary" href="{% url 'owner_phase_detail' project.pk phase.pk %}">Cancel</a>
             </form>
         </section>
     </main>

@@ -1,31 +1,44 @@
 {% extends "base.html" %}
 
 {% block title %}{{ project.name }} | Milify{% endblock %}
-{% block topbar_context %}Projects{% endblock %}
+
+{% block page_back %}
+    <a class="back-link" href="{% url 'member_dashboard' %}">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="15 18 9 12 15 6"></polyline>
+        </svg>
+        <span>Back to dashboard</span>
+    </a>
+{% endblock %}
 
 {% block content %}
     <main class="workspace">
-        <div class="page-header">
-            <div>
-                <h1>{{ project.name }}</h1>
-                <p class="intro">{{ project.description|default:"No project description yet." }}</p>
+        <section class="project-hero" aria-labelledby="member-project-title">
+            <div class="project-hero-top">
+                <div>
+                    <h1 id="member-project-title">{{ project.name }}</h1>
+                    <p class="intro">{{ project.description|default:"No project description yet." }}</p>
+                </div>
+                <div class="page-header-actions">
+                    <button type="button" class="members-trigger" data-dialog-open="member-team-dialog" aria-haspopup="dialog">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+                            <circle cx="9" cy="7" r="4"></circle>
+                            <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
+                            <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                        </svg>
+                        <span>Members</span>
+                        <span class="members-count-pill">{{ memberships|length }}</span>
+                    </button>
+                    <a class="button-link button-small" href="{% url 'project_progress_report' project.pk %}">View progress report</a>
+                </div>
             </div>
-            <div class="page-header-actions">
-                <a class="button-link" href="{% url 'project_progress_report' project.pk %}">View progress report</a>
-                <a class="button-link button-secondary" href="{% url 'member_dashboard' %}">Back to workspace</a>
+            <div class="project-meta-row">
+                <span>Owner: <strong>{{ project.owner.full_name|default:project.owner.username }}</strong></span>
+                <span>Template: <strong>{{ project.template.name|default:"None (Custom)" }}</strong></span>
+                <span>Joined: <strong>{{ membership.joined_at|date:"M j, Y" }}</strong></span>
+                <span>Updated: <strong>{{ project.updated_at|date:"M j, Y" }}</strong></span>
             </div>
-        </div>
-        {% for message in messages %}
-            <p class="message{% if 'error' in message.tags %} error{% endif %}" role="{% if 'error' in message.tags %}alert{% else %}status{% endif %}">{{ message }}</p>
-        {% endfor %}
-        <section class="panel" aria-labelledby="member-project-details-title">
-            <h2 class="panel-heading" id="member-project-details-title">Project details</h2>
-            <dl class="meta-grid">
-                <div><dt>Owner</dt><dd>{{ project.owner.full_name|default:project.owner.username }}</dd></div>
-                <div><dt>Template</dt><dd>{{ project.template.name|default:"None (Custom)" }}</dd></div>
-                <div><dt>Joined</dt><dd>{{ membership.joined_at|date:"M j, Y" }}</dd></div>
-                <div><dt>Last updated</dt><dd>{{ project.updated_at|date:"M j, Y" }}</dd></div>
-            </dl>
             <div class="progress-block mt-md">
                 <p class="project-date wrap-text">
                     Task progress: {{ progress.completed_tasks }}/{{ progress.total_tasks }} ({{ progress.task_percent }}%) &middot;
@@ -35,22 +48,36 @@
                 <div class="progress-track" aria-hidden="true"><div class="progress-fill" style="width: {{ progress.task_percent }}%;"></div></div>
             </div>
         </section>
+        {% for message in messages %}
+            <p class="message{% if 'error' in message.tags %} error{% endif %}" role="{% if 'error' in message.tags %}alert{% else %}status{% endif %}">{{ message }}</p>
+        {% endfor %}
         <section class="panel" aria-labelledby="member-task-filter-title">
             <h2 class="panel-heading" id="member-task-filter-title">Search &amp; filter tasks</h2>
             <form method="get" action="{% url 'member_project_detail' project.pk %}">
-                <div class="filter-grid">
-                    {% for field in task_filter_form %}
-                        <div class="field">
-                            {{ field.label_tag }}{{ field }}
-                            {% for error in field.errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
-                        </div>
-                    {% endfor %}
-                </div>
-                <div class="inline-actions">
+                <div class="filter-bar">
+                    {{ task_filter_form.q }}
                     <button class="submit button-small" type="submit">Filter tasks</button>
+                    <button type="button" class="button-link button-secondary button-small" data-filter-toggle aria-controls="member-filter-drawer" aria-expanded="{% if has_active_filters %}true{% else %}false{% endif %}">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+                        </svg>
+                        <span>Filters</span>
+                    </button>
                     {% if has_active_filters %}
                         <a class="button-link button-secondary button-small" href="{% url 'member_project_detail' project.pk %}">Clear filters</a>
                     {% endif %}
+                </div>
+                <div class="filter-drawer" id="member-filter-drawer"{% if not has_active_filters %} hidden{% endif %}>
+                    <div class="filter-grid">
+                        {% for field in task_filter_form %}
+                            {% if field.name != "q" %}
+                                <div class="field">
+                                    {{ field.label_tag }}{{ field }}
+                                    {% for error in field.errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
+                                </div>
+                            {% endif %}
+                        {% endfor %}
+                    </div>
                 </div>
             </form>
             {% if has_active_filters %}
@@ -99,100 +126,94 @@
                 </div>
             {% endif %}
         </section>
-        <section class="panel" aria-labelledby="member-phases-title">
-            <h2 class="panel-heading" id="member-phases-title">Phases &amp; milestones</h2>
+        <section class="mt-lg" aria-labelledby="member-phases-title">
+            <div class="section-header">
+                <div>
+                    <h2 id="member-phases-title">Phases</h2>
+                    <p class="reorder-hint">Click any phase card to view milestones or update your assigned task statuses.</p>
+                </div>
+            </div>
             {% if phases %}
-                {% for phase in phases %}
-                    <article class="phase-card">
-                        <h3>{{ phase.sequence_order }}. {{ phase.name }}</h3>
-                        {% if phase.description %}<p class="project-description">{{ phase.description }}</p>{% endif %}
-                        {% with milestones=phase.milestones.all %}
-                            {% if milestones %}
-                                <ul class="milestone-list">
-                                    {% for milestone in milestones %}
-                                        <li class="milestone-item">
-                                            <div class="milestone-header">
-                                                <div>
-                                                    <div class="inline-actions">
+                <div class="phase-board">
+                    {% for phase in phases %}
+                        <article class="phase-board-card">
+                            <div>
+                                <div class="phase-board-card-head">
+                                    <h3 class="phase-board-title">
+                                        <a class="card-stretched-link" href="{% url 'member_phase_detail' project.pk phase.pk %}">{{ phase.sequence_order }}. {{ phase.name }}</a>
+                                    </h3>
+                                </div>
+                                {% if phase.description %}<p class="phase-board-desc">{{ phase.description }}</p>{% endif %}
+                                {% with milestones=phase.milestones.all %}
+                                    {% if milestones %}
+                                        <div class="phase-board-milestones mt-md">
+                                            {% for milestone in milestones %}
+                                                <div class="phase-mini-milestone">
+                                                    <div class="phase-mini-milestone-head">
                                                         <strong>{{ milestone.name }}</strong>
                                                         <span class="status-badge {% if milestone.status == 'COMPLETED' %}status-completed{% elif milestone.status == 'IN_PROGRESS' %}status-in-progress{% else %}status-not-started{% endif %}">{{ milestone.get_status_display }}</span>
                                                     </div>
-                                                    {% if milestone.description %}<p class="project-description">{{ milestone.description }}</p>{% endif %}
-                                                    {% if milestone.due_date %}<p class="project-date">Due {{ milestone.due_date|date:"M j, Y" }}</p>{% endif %}
+                                                    {% with tasks=milestone.tasks.all %}
+                                                        {% if tasks %}
+                                                            <ul class="phase-mini-task-list">
+                                                                {% for task in tasks %}
+                                                                    <li class="phase-mini-task">
+                                                                        <span class="phase-mini-task-title">{{ task.title }}</span>
+                                                                        <span class="phase-mini-task-meta">{{ task.get_status_display }}</span>
+                                                                    </li>
+                                                                {% endfor %}
+                                                            </ul>
+                                                        {% endif %}
+                                                    {% endwith %}
                                                 </div>
-                                            </div>
-                                            {% with tasks=milestone.tasks.all %}
-                                                {% if tasks %}
-                                                    <ul class="task-list">
-                                                        {% for task in tasks %}
-                                                            <li class="task-item">
-                                                                <div>
-                                                                    <div class="inline-actions">
-                                                                        <span>{{ task.title }}</span>
-                                                                        <span class="status-badge {% if task.status == 'COMPLETED' %}status-completed{% elif task.status == 'IN_PROGRESS' %}status-in-progress{% else %}status-not-started{% endif %}">{{ task.get_status_display }}</span>
-                                                                        <span class="priority-badge {% if task.priority == 'HIGH' %}priority-high{% elif task.priority == 'MEDIUM' %}priority-medium{% else %}priority-low{% endif %}">{{ task.get_priority_display }}</span>
-                                                                    </div>
-                                                                    {% if task.description %}<p class="project-description">{{ task.description }}</p>{% endif %}
-                                                                    <p class="project-date wrap-text">
-                                                                        {% if task.deadline %}Due {{ task.deadline|date:"M j, Y" }} &middot; {% endif %}
-                                                                        Assigned:
-                                                                        {% with assignments=task.assignments.all %}
-                                                                            {% if assignments %}
-                                                                                {% for assignment in assignments %}@{{ assignment.project_member.user.username }}{% if not forloop.last %}, {% endif %}{% endfor %}
-                                                                            {% else %}
-                                                                                Unassigned
-                                                                            {% endif %}
-                                                                        {% endwith %}
-                                                                    </p>
-                                                                </div>
-                                                                {% if task.pk in assigned_task_ids %}
-                                                                    <form class="inline-status-form" method="post" action="{% url 'member_update_task_status' task.pk %}">
-                                                                        {% csrf_token %}
-                                                                        <select name="status" aria-label="Status for {{ task.title }}">
-                                                                            {% for value, label in task_status_choices %}
-                                                                                <option value="{{ value }}"{% if task.status == value %} selected{% endif %}>{{ label }}</option>
-                                                                            {% endfor %}
-                                                                        </select>
-                                                                        <button class="submit button-small" type="submit">Update</button>
-                                                                    </form>
-                                                                {% endif %}
-                                                            </li>
-                                                        {% endfor %}
-                                                    </ul>
-                                                {% else %}
-                                                    <p class="project-date mt-sm">No tasks in this milestone yet.</p>
-                                                {% endif %}
-                                            {% endwith %}
-                                        </li>
-                                    {% endfor %}
-                                </ul>
-                            {% else %}
-                                <p class="project-date">No milestones in this phase yet.</p>
-                            {% endif %}
-                        {% endwith %}
-                    </article>
-                {% endfor %}
-            {% else %}
-                <p>No phases have been added to this project yet.</p>
-            {% endif %}
-        </section>
-        <section class="panel" aria-labelledby="member-team-title">
-            <h2 class="panel-heading" id="member-team-title">Team members</h2>
-            {% if memberships %}
-                <ul class="project-list">
-                    {% for team_member in memberships %}
-                        <li class="project-item">
-                            <div>
-                                <strong>{{ team_member.user.full_name|default:team_member.user.username }}</strong>
-                                <p class="project-date">@{{ team_member.user.username }}</p>
+                                            {% endfor %}
+                                        </div>
+                                    {% else %}
+                                        <p class="project-date mt-md">No milestones in this phase yet.</p>
+                                    {% endif %}
+                                {% endwith %}
                             </div>
-                            <p class="project-date">Joined {{ team_member.joined_at|date:"M j, Y" }}</p>
-                        </li>
+                            <div class="phase-board-footer">
+                                <span>{{ phase.milestones.all|length }} milestone{{ phase.milestones.all|length|pluralize }}</span>
+                                <span class="phase-open-link" aria-hidden="true">Open phase &rarr;</span>
+                            </div>
+                        </article>
                     {% endfor %}
-                </ul>
+                </div>
             {% else %}
-                <p>No team members yet.</p>
+                <div class="panel empty-state">
+                    <p>No phases have been added to this project yet.</p>
+                </div>
             {% endif %}
         </section>
+
+        <dialog class="modal-dialog" id="member-team-dialog" aria-labelledby="member-team-title">
+            <div class="modal-header">
+                <h2 id="member-team-title">Team members</h2>
+                <button type="button" class="icon-btn" data-dialog-close aria-label="Close team members dialog" title="Close">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+            <div class="modal-body">
+                {% if memberships %}
+                    <ul class="project-list">
+                        {% for team_member in memberships %}
+                            <li class="project-item">
+                                <div>
+                                    <strong>{{ team_member.user.full_name|default:team_member.user.username }}</strong>
+                                    <p class="project-date">@{{ team_member.user.username }}</p>
+                                </div>
+                                <p class="project-date">Joined {{ team_member.joined_at|date:"M j, Y" }}</p>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p>No team members yet.</p>
+                {% endif %}
+            </div>
+        </dialog>
     </main>
 {% endblock %}

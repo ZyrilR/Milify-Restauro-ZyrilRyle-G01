@@ -1,7 +1,15 @@
 {% extends "base.html" %}
 
 {% block title %}{% if project %}Edit {{ project.name }}{% else %}Create project{% endif %} | Milify{% endblock %}
-{% block topbar_context %}Projects{% endblock %}
+
+{% block page_back %}
+    <a class="back-link" href="{% if project %}{% url 'owner_project_detail' project.pk %}{% else %}{% url 'owner_dashboard' %}{% endif %}">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="15 18 9 12 15 6"></polyline>
+        </svg>
+        <span>Back to {% if project %}{{ project.name }}{% else %}dashboard{% endif %}</span>
+    </a>
+{% endblock %}
 
 {% block content %}
     <main class="workspace">
@@ -16,13 +24,28 @@
             <form method="post">
                 {% csrf_token %}
                 {% if form.non_field_errors %}<div class="error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
-                {% for field in form %}
-                    <div class="field">
-                        {{ field.label_tag }}{{ field }}
-                        {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
-                        {% for error in field.errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
+                {% if not project %}
+                    <div class="form-row-2">
+                        <div class="field">
+                            {{ form.name.label_tag }}{{ form.name }}
+                            {% for error in form.name.errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
+                        </div>
+                        <div class="field">
+                            {{ form.template.label_tag }}{{ form.template }}
+                            {% if form.template.help_text %}<div class="help">{{ form.template.help_text }}</div>{% endif %}
+                            {% for error in form.template.errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
+                        </div>
                     </div>
-                {% endfor %}
+                {% else %}
+                    <div class="field">
+                        {{ form.name.label_tag }}{{ form.name }}
+                        {% for error in form.name.errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
+                    </div>
+                {% endif %}
+                <div class="field">
+                    {{ form.description.label_tag }}{{ form.description }}
+                    {% for error in form.description.errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
+                </div>
                 <div class="form-actions">
                     <button class="submit" type="submit">{% if project %}Save changes{% else %}Create project{% endif %}</button>
                     <a class="button-link button-secondary" href="{% if project %}{% url 'owner_project_detail' project.pk %}{% else %}{% url 'owner_dashboard' %}{% endif %}">Cancel</a>

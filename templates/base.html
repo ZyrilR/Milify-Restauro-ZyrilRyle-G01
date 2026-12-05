@@ -4,19 +4,35 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     {% load static %}
-    <meta name="theme-color" content="#173d31">
+    <meta name="theme-color" content="#133329">
     <title>{% block title %}Milify{% endblock %}</title>
     <link rel="stylesheet" href="{% static 'css/milify.css' %}">
 </head>
 <body>
     {% if user.is_authenticated %}
-        <div class="app-shell">
+        <div class="app-shell" id="app-shell">
+            <script>
+                (function () {
+                    try {
+                        if (window.localStorage.getItem("milify.sidebarCollapsed") === "1") {
+                            document.getElementById("app-shell").classList.add("is-sidebar-collapsed");
+                        }
+                    } catch (err) {}
+                })();
+            </script>
             <aside class="app-sidebar" id="app-sidebar" aria-label="Workspace navigation">
                 <div class="sidebar-header">
-                    <a class="brand" href="{% url 'dashboard' %}" aria-label="Milify home">
+                    <a class="brand" href="{% url 'dashboard' %}" aria-label="Milify home" title="Milify">
                         <img class="brand-logo" src="{% static 'images/milify-logo.png' %}" alt="">
-                        <span>Milify</span>
+                        <span class="brand-name">Milify</span>
                     </a>
+                    <button type="button" class="sidebar-collapse-btn" data-sidebar-collapse aria-label="Collapse sidebar" title="Collapse sidebar">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+                            <line x1="9" y1="3" x2="9" y2="21"></line>
+                            <polyline points="15 9 12 12 15 15"></polyline>
+                        </svg>
+                    </button>
                     <button type="button" class="sidebar-close" data-sidebar-close aria-label="Close navigation menu">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -25,22 +41,32 @@
                     </button>
                 </div>
                 <nav class="sidebar-nav" aria-label="Main navigation">
-                    <a class="sidebar-link" href="{% url 'dashboard' %}"{% if current_url_name == 'owner_dashboard' or current_url_name == 'member_dashboard' %} aria-current="page"{% endif %}>
+                    <a class="sidebar-link" href="{% url 'dashboard' %}" title="Dashboard"{% if current_url_name == 'owner_dashboard' or current_url_name == 'member_dashboard' %} aria-current="page"{% endif %}>
                         <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
                             <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
                             <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
                             <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
                         </svg>
-                        <span>Dashboard</span>
+                        <span class="sidebar-label">Dashboard</span>
                     </a>
-                    <details class="sidebar-projects" id="sidebar-projects-disclosure"{% if active_project_id or current_url_name == 'owner_create_project' %} open{% endif %}>
-                        <summary class="sidebar-disclosure">
+                    <a class="sidebar-link sidebar-inbox-link" id="sidebar-inbox-link" href="{% if user.role == 'owner' %}{% url 'owner_inbox' %}{% else %}{% url 'member_invitations' %}{% endif %}" title="Inbox"{% if current_url_name == 'owner_inbox' or current_url_name == 'member_invitations' %} aria-current="page"{% endif %}>
+                        <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline>
+                            <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path>
+                        </svg>
+                        <span class="sidebar-label">Inbox</span>
+                        {% if inbox_badge_count %}
+                            <span class="sidebar-inbox-badge">{{ inbox_badge_count }}</span>
+                        {% endif %}
+                    </a>
+                    <details class="sidebar-projects" id="sidebar-projects-disclosure"{% if active_project_id %} open{% endif %}>
+                        <summary class="sidebar-disclosure" title="Projects">
                             <span class="sidebar-disclosure-label">
                                 <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                     <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
                                 </svg>
-                                <span>Projects</span>
+                                <span class="sidebar-label">Projects</span>
                             </span>
                             <span class="sidebar-disclosure-meta">
                                 <span class="sidebar-count">{{ nav_projects|length }}</span>
@@ -52,19 +78,23 @@
                         <div class="sidebar-project-list">
                             {% if nav_projects %}
                                 {% for nav_project in nav_projects %}
-                                    <a class="sidebar-project-link" href="{% url nav_project_url_name nav_project.pk %}"{% if nav_project.pk == active_project_id %} aria-current="page"{% endif %}>{{ nav_project.name }}</a>
+                                    <a class="sidebar-project-link" href="{% url nav_project_url_name nav_project.pk %}" title="{{ nav_project.name }}"{% if nav_project.pk == active_project_id %} aria-current="page"{% endif %}>{{ nav_project.name }}</a>
                                 {% endfor %}
                             {% else %}
                                 <p class="sidebar-project-empty">No projects yet</p>
-                            {% endif %}
-                            {% if user.role == "owner" %}
-                                <a class="sidebar-new-project" href="{% url 'owner_create_project' %}">+ New project</a>
                             {% endif %}
                         </div>
                     </details>
                 </nav>
                 <div class="sidebar-footer">
-                    <div class="sidebar-link sidebar-link-row{% if current_url_name == 'profile' or current_url_name == 'change_password' %} is-active{% endif %}">
+                    <div class="sidebar-user" title="{{ user.full_name|default:user.username }} ({{ user.get_role_display }})">
+                        <span class="sidebar-avatar" aria-hidden="true">{{ user.full_name|default:user.username|slice:":1"|upper }}</span>
+                        <div class="sidebar-user-meta">
+                            <span class="sidebar-user-name">{{ user.full_name|default:user.username }}</span>
+                            <span class="sidebar-role-pill">{{ user.get_role_display }}</span>
+                        </div>
+                    </div>
+                    <div class="sidebar-link sidebar-link-row{% if current_url_name == 'profile' or current_url_name == 'change_password' %} is-active{% endif %}" title="Profile">
                         <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <circle cx="12" cy="8" r="4"></circle>
                             <path d="M4 20a8 8 0 0 1 16 0"></path>
@@ -73,13 +103,13 @@
                     </div>
                     <form method="post" action="{% url 'logout' %}">
                         {% csrf_token %}
-                        <button class="sidebar-logout-btn" type="submit">
+                        <button class="sidebar-logout-btn" type="submit" title="Log out">
                             <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
                                 <polyline points="16 17 21 12 16 7"></polyline>
                                 <line x1="21" y1="12" x2="9" y2="12"></line>
                             </svg>
-                            <span>Log out</span>
+                            <span class="sidebar-label">Log out</span>
                         </button>
                     </form>
                 </div>
@@ -87,32 +117,18 @@
             <div class="sidebar-backdrop" data-sidebar-close hidden></div>
             <div class="app-main">
                 <header class="app-topbar">
-                    <div class="topbar-left">
-                        <button type="button" class="sidebar-toggle" data-sidebar-open aria-controls="app-sidebar" aria-expanded="false" aria-label="Open navigation menu">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <line x1="3" y1="6" x2="21" y2="6"></line>
-                                <line x1="3" y1="12" x2="21" y2="12"></line>
-                                <line x1="3" y1="18" x2="21" y2="18"></line>
-                            </svg>
-                        </button>
-                        <span class="topbar-context">{% block topbar_context %}Workspace{% endblock %}</span>
-                    </div>
-                    <div class="topbar-utilities">
-                        {% if user.role != "owner" %}
-                            <a class="inbox-button{% if current_url_name == 'member_invitations' %} is-active{% endif %}" href="{% url 'member_invitations' %}" title="Invitations inbox" aria-label="Invitations inbox{% if pending_invitations_count %} ({{ pending_invitations_count }} pending){% endif %}">
-                                <svg class="inbox-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                    <polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline>
-                                    <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path>
+                    <div class="topbar-inner">
+                        <div class="topbar-left">
+                            <button type="button" class="sidebar-toggle" data-sidebar-open aria-controls="app-sidebar" aria-expanded="false" aria-label="Open navigation menu">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <line x1="3" y1="6" x2="21" y2="6"></line>
+                                    <line x1="3" y1="12" x2="21" y2="12"></line>
+                                    <line x1="3" y1="18" x2="21" y2="18"></line>
                                 </svg>
-                                {% if pending_invitations_count %}
-                                    <span class="inbox-badge">{{ pending_invitations_count }}</span>
-                                {% endif %}
-                            </a>
-                        {% endif %}
-                        <div class="user-identity">
-                            <span class="user-chip">{{ user.full_name|default:user.username }}</span>
-                            <span class="role-badge">{{ user.get_role_display }}</span>
+                            </button>
+                            {% block page_back %}{% endblock %}
                         </div>
+                        <div class="topbar-utilities"></div>
                     </div>
                 </header>
     {% endif %}
@@ -123,9 +139,17 @@
     {% endif %}
     <script>
         document.querySelectorAll("form").forEach(function (form) {
-            form.addEventListener("submit", function () {
-                var button = form.querySelector("button[type='submit']");
-                if (button && form.checkValidity()) {
+            form.addEventListener("submit", function (event) {
+                var confirmMsg = form.getAttribute("data-confirm");
+                if (confirmMsg && !window.confirm(confirmMsg)) {
+                    event.preventDefault();
+                    return;
+                }
+                if (event.defaultPrevented || !form.checkValidity()) {
+                    return;
+                }
+                var button = event.submitter || form.querySelector("button[type='submit']");
+                if (button) {
                     button.disabled = true;
                     button.setAttribute("aria-busy", "true");
                 }
@@ -133,13 +157,16 @@
         });
 
         (function () {
+            var shell = document.getElementById("app-shell");
             var sidebar = document.getElementById("app-sidebar");
-            if (!sidebar) {
+            if (!sidebar || !shell) {
                 return;
             }
             var openBtn = document.querySelector("[data-sidebar-open]");
             var closeButtons = document.querySelectorAll("[data-sidebar-close]");
+            var collapseBtn = document.querySelector("[data-sidebar-collapse]");
             var backdrop = document.querySelector(".sidebar-backdrop");
+            var collapsedKey = "milify.sidebarCollapsed";
 
             function setOpen(isOpen) {
                 sidebar.classList.toggle("is-open", isOpen);
@@ -149,6 +176,33 @@
                 if (openBtn) {
                     openBtn.setAttribute("aria-expanded", isOpen ? "true" : "false");
                 }
+            }
+
+            function syncCollapseLabel() {
+                if (!collapseBtn) {
+                    return;
+                }
+                var collapsed = shell.classList.contains("is-sidebar-collapsed");
+                var label = collapsed ? "Expand sidebar" : "Collapse sidebar";
+                collapseBtn.setAttribute("aria-label", label);
+                collapseBtn.setAttribute("title", label);
+                collapseBtn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+            }
+
+            function setCollapsed(collapsed) {
+                shell.classList.toggle("is-sidebar-collapsed", collapsed);
+                try {
+                    window.localStorage.setItem(collapsedKey, collapsed ? "1" : "0");
+                } catch (err) {}
+                syncCollapseLabel();
+            }
+
+            syncCollapseLabel();
+
+            if (collapseBtn) {
+                collapseBtn.addEventListener("click", function () {
+                    setCollapsed(!shell.classList.contains("is-sidebar-collapsed"));
+                });
             }
 
             if (openBtn) {
@@ -170,6 +224,16 @@
             var disclosure = document.getElementById("sidebar-projects-disclosure");
             if (disclosure) {
                 var storageKey = "milify.sidebarProjectsOpen";
+                var summary = disclosure.querySelector("summary");
+                if (summary) {
+                    summary.addEventListener("click", function (event) {
+                        if (shell.classList.contains("is-sidebar-collapsed") && window.innerWidth > 900) {
+                            event.preventDefault();
+                            setCollapsed(false);
+                            disclosure.open = true;
+                        }
+                    });
+                }
                 try {
                     if (!disclosure.open && window.localStorage.getItem(storageKey) === "1") {
                         disclosure.open = true;
@@ -178,6 +242,384 @@
                         window.localStorage.setItem(storageKey, disclosure.open ? "1" : "0");
                     });
                 } catch (err) {}
+            }
+        })();
+
+        document.querySelectorAll("[data-filter-toggle]").forEach(function (toggleBtn) {
+            toggleBtn.addEventListener("click", function () {
+                var targetId = toggleBtn.getAttribute("aria-controls");
+                var target = targetId ? document.getElementById(targetId) : null;
+                if (!target) {
+                    return;
+                }
+                var willShow = target.hidden;
+                target.hidden = !willShow;
+                toggleBtn.setAttribute("aria-expanded", willShow ? "true" : "false");
+            });
+        });
+
+        document.querySelectorAll("[data-dialog-open]").forEach(function (trigger) {
+            trigger.addEventListener("click", function () {
+                var dialogId = trigger.getAttribute("data-dialog-open");
+                var dialog = dialogId ? document.getElementById(dialogId) : null;
+                if (dialog && typeof dialog.showModal === "function") {
+                    dialog.showModal();
+                }
+            });
+        });
+
+        document.querySelectorAll("dialog.modal-dialog").forEach(function (dialog) {
+            dialog.querySelectorAll("[data-dialog-close]").forEach(function (closeBtn) {
+                closeBtn.addEventListener("click", function () {
+                    dialog.close();
+                });
+            });
+            dialog.addEventListener("click", function (event) {
+                if (event.target === dialog) {
+                    dialog.close();
+                }
+            });
+        });
+
+        (function () {
+            var board = document.querySelector(".phase-board[data-reorder-url]");
+            if (!board) {
+                return;
+            }
+            var reorderUrl = board.getAttribute("data-reorder-url");
+            var statusEl = document.getElementById("phase-reorder-status");
+            var csrfInput = document.querySelector("#phase-board-csrf input[name='csrfmiddlewaretoken']");
+            var draggedCard = null;
+
+            function getCsrfToken() {
+                if (csrfInput && csrfInput.value) {
+                    return csrfInput.value;
+                }
+                var match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+                return match ? decodeURIComponent(match[1]) : "";
+            }
+
+            function refreshOrderNumbers() {
+                board.querySelectorAll("[data-phase-card]").forEach(function (card, index) {
+                    var linkEl = card.querySelector(".phase-title-link[data-phase-name]");
+                    if (linkEl) {
+                        linkEl.textContent = (index + 1) + ". " + linkEl.getAttribute("data-phase-name");
+                    }
+                });
+            }
+
+            function persistOrder() {
+                var phaseIds = Array.from(board.querySelectorAll("[data-phase-card]")).map(function (card) {
+                    return Number(card.getAttribute("data-phase-id"));
+                });
+                if (statusEl) {
+                    statusEl.textContent = "Saving order...";
+                }
+                fetch(reorderUrl, {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-CSRFToken": getCsrfToken()
+                    },
+                    body: JSON.stringify({ phase_ids: phaseIds })
+                }).then(function (resp) {
+                    if (!resp.ok) {
+                        throw new Error("Reorder failed");
+                    }
+                    if (statusEl) {
+                        statusEl.textContent = "Order saved";
+                    }
+                }).catch(function () {
+                    if (statusEl) {
+                        statusEl.textContent = "Could not save order. Reload to retry.";
+                    }
+                });
+            }
+
+            board.querySelectorAll("[data-phase-card]").forEach(function (card) {
+                card.addEventListener("dragstart", function (event) {
+                    draggedCard = card;
+                    card.classList.add("is-dragging");
+                    if (event.dataTransfer) {
+                        event.dataTransfer.effectAllowed = "move";
+                        event.dataTransfer.setData("text/plain", card.getAttribute("data-phase-id") || "");
+                    }
+                });
+
+                card.addEventListener("dragend", function () {
+                    card.classList.remove("is-dragging");
+                    board.querySelectorAll("[data-phase-card]").forEach(function (c) {
+                        c.classList.remove("is-drag-over");
+                    });
+                    if (draggedCard) {
+                        draggedCard = null;
+                        refreshOrderNumbers();
+                        persistOrder();
+                    }
+                });
+
+                card.addEventListener("dragover", function (event) {
+                    if (!draggedCard || draggedCard === card) {
+                        return;
+                    }
+                    event.preventDefault();
+                    card.classList.add("is-drag-over");
+                    var rect = card.getBoundingClientRect();
+                    var insertAfter = (event.clientX - rect.left) > (rect.width / 2);
+                    if (insertAfter) {
+                        board.insertBefore(draggedCard, card.nextSibling);
+                    } else {
+                        board.insertBefore(draggedCard, card);
+                    }
+                });
+
+                card.addEventListener("dragleave", function () {
+                    card.classList.remove("is-drag-over");
+                });
+
+                card.addEventListener("drop", function (event) {
+                    event.preventDefault();
+                    card.classList.remove("is-drag-over");
+                });
+            });
+        })();
+
+        (function () {
+            {% if user.is_authenticated and user.role == 'owner' %}
+            var ownerDialog = document.getElementById("owner-task-modal");
+            var ownerForm = document.getElementById("owner-task-modal-form");
+            if (ownerDialog && ownerForm) {
+                var modalTitleEl = document.getElementById("owner-task-modal-title");
+                var milestoneEl = document.getElementById("owner-task-modal-milestone");
+                var titleInput = document.getElementById("modal-task-title");
+                var prioritySelect = document.getElementById("modal-task-priority");
+                var statusSelect = document.getElementById("modal-task-status");
+                var deadlineInput = document.getElementById("modal-task-deadline");
+                var descTextarea = document.getElementById("modal-task-description");
+                var submitBtn = document.getElementById("owner-task-modal-submit");
+                var deleteBtn = document.getElementById("owner-task-modal-delete");
+                var deleteForm = document.getElementById("owner-task-delete-form");
+
+                document.querySelectorAll("[data-task-modal-open]").forEach(function (trigger) {
+                    trigger.addEventListener("click", function () {
+                        var mode = trigger.getAttribute("data-mode") || "edit";
+                        var isCreate = mode === "create";
+
+                        ownerForm.action = trigger.getAttribute("data-action-url") || trigger.getAttribute("data-edit-url") || "";
+                        if (modalTitleEl) {
+                            modalTitleEl.textContent = isCreate ? "Add task" : "Edit task";
+                        }
+                        if (milestoneEl) {
+                            milestoneEl.textContent = trigger.getAttribute("data-milestone-name") || "";
+                        }
+                        if (titleInput) {
+                            titleInput.value = isCreate ? "" : (trigger.getAttribute("data-task-title") || "");
+                        }
+                        if (prioritySelect) {
+                            prioritySelect.value = isCreate ? "MEDIUM" : (trigger.getAttribute("data-task-priority") || "MEDIUM");
+                        }
+                        if (statusSelect) {
+                            statusSelect.value = isCreate ? "TO_DO" : (trigger.getAttribute("data-task-status") || "TO_DO");
+                        }
+                        if (deadlineInput) {
+                            deadlineInput.value = isCreate ? "" : (trigger.getAttribute("data-task-deadline") || "");
+                        }
+                        if (descTextarea) {
+                            descTextarea.value = isCreate ? "" : (trigger.getAttribute("data-task-description") || "");
+                        }
+                        if (deleteForm) {
+                            deleteForm.action = isCreate ? "" : (trigger.getAttribute("data-delete-url") || "");
+                        }
+                        if (deleteBtn) {
+                            deleteBtn.hidden = isCreate;
+                            deleteBtn.style.display = isCreate ? "none" : "";
+                            deleteBtn.disabled = false;
+                            deleteBtn.removeAttribute("aria-busy");
+                        }
+                        var rawAssignees = isCreate ? "" : (trigger.getAttribute("data-task-assignees") || "");
+                        var selectedIds = rawAssignees ? rawAssignees.split(",") : [];
+                        ownerForm.querySelectorAll("input[name='assignees']").forEach(function (cb) {
+                            cb.checked = selectedIds.indexOf(cb.value) !== -1;
+                        });
+                        if (submitBtn) {
+                            submitBtn.textContent = isCreate ? "Add task" : "Save changes";
+                            submitBtn.disabled = false;
+                            submitBtn.removeAttribute("aria-busy");
+                        }
+                        ownerDialog.showModal();
+                    });
+                });
+            }
+
+            var milestoneDialog = document.getElementById("owner-milestone-modal");
+            var milestoneForm = document.getElementById("owner-milestone-modal-form");
+            if (milestoneDialog && milestoneForm) {
+                var msTitleEl = document.getElementById("owner-milestone-modal-title");
+                var msNameInput = document.getElementById("modal-milestone-name");
+                var msStatusSelect = document.getElementById("modal-milestone-status");
+                var msDueInput = document.getElementById("modal-milestone-due");
+                var msDescTextarea = document.getElementById("modal-milestone-description");
+                var msSubmitBtn = document.getElementById("owner-milestone-modal-submit");
+                var msDeleteBtn = document.getElementById("owner-milestone-modal-delete");
+                var msDeleteForm = document.getElementById("owner-milestone-delete-form");
+
+                document.querySelectorAll("[data-milestone-modal-open]").forEach(function (trigger) {
+                    trigger.addEventListener("click", function () {
+                        var mode = trigger.getAttribute("data-mode") || "edit";
+                        var isCreate = mode === "create";
+
+                        milestoneForm.action = trigger.getAttribute("data-action-url") || "";
+                        if (msTitleEl) {
+                            msTitleEl.textContent = isCreate ? "Add milestone" : "Edit milestone";
+                        }
+                        if (msNameInput) {
+                            msNameInput.value = isCreate ? "" : (trigger.getAttribute("data-milestone-name") || "");
+                        }
+                        if (msStatusSelect) {
+                            msStatusSelect.value = isCreate ? "NOT_STARTED" : (trigger.getAttribute("data-milestone-status") || "NOT_STARTED");
+                        }
+                        if (msDueInput) {
+                            msDueInput.value = isCreate ? "" : (trigger.getAttribute("data-milestone-due") || "");
+                        }
+                        if (msDescTextarea) {
+                            msDescTextarea.value = isCreate ? "" : (trigger.getAttribute("data-milestone-description") || "");
+                        }
+                        if (msDeleteForm) {
+                            msDeleteForm.action = isCreate ? "" : (trigger.getAttribute("data-delete-url") || "");
+                        }
+                        if (msDeleteBtn) {
+                            msDeleteBtn.hidden = isCreate;
+                            msDeleteBtn.style.display = isCreate ? "none" : "";
+                            msDeleteBtn.disabled = false;
+                            msDeleteBtn.removeAttribute("aria-busy");
+                        }
+                        if (msSubmitBtn) {
+                            msSubmitBtn.textContent = isCreate ? "Add milestone" : "Save changes";
+                            msSubmitBtn.disabled = false;
+                            msSubmitBtn.removeAttribute("aria-busy");
+                        }
+                        milestoneDialog.showModal();
+                    });
+                });
+            }
+
+            var phaseDialog = document.getElementById("owner-phase-modal");
+            var phaseForm = document.getElementById("owner-phase-modal-form");
+            if (phaseDialog && phaseForm) {
+                var phTitleEl = document.getElementById("owner-phase-modal-title");
+                var phNameInput = document.getElementById("modal-phase-name");
+                var phDescTextarea = document.getElementById("modal-phase-description");
+                var phSubmitBtn = document.getElementById("owner-phase-modal-submit");
+                var phDeleteBtn = document.getElementById("owner-phase-modal-delete");
+                var phDeleteForm = document.getElementById("owner-phase-delete-form");
+
+                document.querySelectorAll("[data-phase-modal-open]").forEach(function (trigger) {
+                    trigger.addEventListener("click", function () {
+                        var mode = trigger.getAttribute("data-mode") || "edit";
+                        var isCreate = mode === "create";
+
+                        phaseForm.action = trigger.getAttribute("data-action-url") || "";
+                        if (phTitleEl) {
+                            phTitleEl.textContent = isCreate ? "Add phase" : "Edit phase";
+                        }
+                        if (phNameInput) {
+                            phNameInput.value = isCreate ? "" : (trigger.getAttribute("data-phase-name") || "");
+                        }
+                        if (phDescTextarea) {
+                            phDescTextarea.value = isCreate ? "" : (trigger.getAttribute("data-phase-description") || "");
+                        }
+                        if (phDeleteForm) {
+                            phDeleteForm.action = isCreate ? "" : (trigger.getAttribute("data-delete-url") || "");
+                        }
+                        if (phDeleteBtn) {
+                            phDeleteBtn.hidden = isCreate;
+                            phDeleteBtn.style.display = isCreate ? "none" : "";
+                            phDeleteBtn.disabled = false;
+                            phDeleteBtn.removeAttribute("aria-busy");
+                        }
+                        if (phSubmitBtn) {
+                            phSubmitBtn.textContent = isCreate ? "Add phase" : "Save changes";
+                            phSubmitBtn.disabled = false;
+                            phSubmitBtn.removeAttribute("aria-busy");
+                        }
+                        phaseDialog.showModal();
+                    });
+                });
+            }
+            {% endif %}
+
+            var memberDialog = document.getElementById("member-task-modal");
+            if (memberDialog) {
+                var mMilestoneEl = document.getElementById("member-task-modal-milestone");
+                var mTitleEl = document.getElementById("member-task-modal-title");
+                var mBadgesEl = document.getElementById("member-task-modal-badges");
+                var mDeadlineEl = document.getElementById("member-task-modal-deadline");
+                var mAssigneesEl = document.getElementById("member-task-modal-assignees");
+                var mDescEl = document.getElementById("member-task-modal-description");
+                var mForm = document.getElementById("member-task-modal-form");
+                var mStatusSelect = document.getElementById("member-modal-task-status");
+
+                var statusClasses = {
+                    COMPLETED: "status-completed",
+                    IN_PROGRESS: "status-in-progress",
+                    TO_DO: "status-not-started"
+                };
+                var priorityClasses = {
+                    HIGH: "priority-high",
+                    MEDIUM: "priority-medium",
+                    LOW: "priority-low"
+                };
+
+                document.querySelectorAll("[data-member-task-modal-open]").forEach(function (trigger) {
+                    trigger.addEventListener("click", function () {
+                        if (mMilestoneEl) {
+                            mMilestoneEl.textContent = trigger.getAttribute("data-milestone-name") || "";
+                        }
+                        if (mTitleEl) {
+                            mTitleEl.textContent = trigger.getAttribute("data-task-title") || "";
+                        }
+                        if (mBadgesEl) {
+                            mBadgesEl.textContent = "";
+                            var statusCode = trigger.getAttribute("data-task-status") || "TO_DO";
+                            var statusBadge = document.createElement("span");
+                            statusBadge.className = "status-badge " + (statusClasses[statusCode] || "status-not-started");
+                            statusBadge.textContent = trigger.getAttribute("data-task-status-label") || "";
+                            mBadgesEl.appendChild(statusBadge);
+
+                            var priorityCode = trigger.getAttribute("data-task-priority") || "MEDIUM";
+                            var priorityBadge = document.createElement("span");
+                            priorityBadge.className = "priority-badge " + (priorityClasses[priorityCode] || "priority-low");
+                            priorityBadge.textContent = trigger.getAttribute("data-task-priority-label") || "";
+                            mBadgesEl.appendChild(priorityBadge);
+                        }
+                        if (mDeadlineEl) {
+                            mDeadlineEl.textContent = trigger.getAttribute("data-task-deadline") || "No deadline";
+                        }
+                        if (mAssigneesEl) {
+                            mAssigneesEl.textContent = trigger.getAttribute("data-task-assignees") || "Unassigned";
+                        }
+                        if (mDescEl) {
+                            var desc = trigger.getAttribute("data-task-description") || "";
+                            mDescEl.textContent = desc || "No task description yet.";
+                        }
+                        if (mForm) {
+                            var canUpdate = trigger.getAttribute("data-can-update") === "1";
+                            mForm.hidden = !canUpdate;
+                            if (canUpdate) {
+                                mForm.action = trigger.getAttribute("data-status-url") || "";
+                                if (mStatusSelect) {
+                                    mStatusSelect.value = trigger.getAttribute("data-task-status") || "TO_DO";
+                                }
+                                var btn = mForm.querySelector("button[type='submit']");
+                                if (btn) {
+                                    btn.disabled = false;
+                                    btn.removeAttribute("aria-busy");
+                                }
+                            }
+                        }
+                        memberDialog.showModal();
+                    });
+                });
             }
         })();
     </script>

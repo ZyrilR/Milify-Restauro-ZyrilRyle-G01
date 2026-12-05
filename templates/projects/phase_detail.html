@@ -1,0 +1,310 @@
+{% extends "base.html" %}
+
+{% block title %}{{ phase.sequence_order }}. {{ phase.name }} | {{ project.name }} | Milify{% endblock %}
+
+{% block page_back %}
+    <a class="back-link" href="{% url 'owner_project_detail' project.pk %}">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="15 18 9 12 15 6"></polyline>
+        </svg>
+        <span>Back to {{ project.name }}</span>
+    </a>
+{% endblock %}
+
+{% block content %}
+    <main class="workspace">
+        <section class="project-hero" aria-labelledby="phase-title">
+            <div class="project-hero-top">
+                <div>
+                    <h1 id="phase-title">{{ phase.sequence_order }}. {{ phase.name }}</h1>
+                    <p class="intro">{{ phase.description|default:"No phase description yet." }}</p>
+                </div>
+                <div class="page-header-actions">
+                    <button type="button" class="button-link button-small" data-milestone-modal-open data-mode="create" data-action-url="{% url 'owner_create_milestone' project.pk phase.pk %}">+ Add milestone</button>
+                    <button
+                        type="button"
+                        class="icon-btn"
+                        data-phase-modal-open
+                        data-mode="edit"
+                        data-action-url="{% url 'owner_edit_phase' project.pk phase.pk %}"
+                        data-delete-url="{% url 'owner_delete_phase' project.pk phase.pk %}"
+                        data-phase-name="{{ phase.name }}"
+                        data-phase-description="{{ phase.description }}"
+                        title="Edit phase"
+                        aria-label="Edit phase {{ phase.name }}"
+                    >
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M12 20h9"></path>
+                            <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z"></path>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </section>
+        {% for message in messages %}
+            <p class="message{% if 'error' in message.tags %} error{% endif %}" role="{% if 'error' in message.tags %}alert{% else %}status{% endif %}">{{ message }}</p>
+        {% endfor %}
+        <section aria-labelledby="phase-milestones-title">
+            <div class="section-header">
+                <div>
+                    <h2 id="phase-milestones-title">Milestones &amp; tasks</h2>
+                    <p class="reorder-hint">Click any milestone or task card to view details, update fields, or delete.</p>
+                </div>
+            </div>
+            {% with milestones=phase.milestones.all %}
+                {% if milestones %}
+                    <div class="milestone-board">
+                        {% for milestone in milestones %}
+                            <article class="milestone-board-card is-clickable">
+                                <div class="milestone-card-head">
+                                    <div class="milestone-card-heading">
+                                        <h3 class="milestone-card-title">
+                                            <button
+                                                type="button"
+                                                class="card-stretched-link milestone-title-btn"
+                                                data-milestone-modal-open
+                                                data-mode="edit"
+                                                data-action-url="{% url 'owner_edit_milestone' project.pk milestone.pk %}"
+                                                data-delete-url="{% url 'owner_delete_milestone' project.pk milestone.pk %}"
+                                                data-milestone-name="{{ milestone.name }}"
+                                                data-milestone-status="{{ milestone.status }}"
+                                                data-milestone-due="{% if milestone.due_date %}{{ milestone.due_date|date:'Y-m-d' }}{% endif %}"
+                                                data-milestone-description="{{ milestone.description }}"
+                                            >{{ milestone.name }}</button>
+                                        </h3>
+                                        <span class="status-badge {% if milestone.status == 'COMPLETED' %}status-completed{% elif milestone.status == 'IN_PROGRESS' %}status-in-progress{% else %}status-not-started{% endif %}">{{ milestone.get_status_display }}</span>
+                                    </div>
+                                </div>
+                                {% if milestone.description or milestone.due_date %}
+                                    <div class="milestone-card-meta">
+                                        {% if milestone.description %}<p class="project-description">{{ milestone.description }}</p>{% endif %}
+                                        {% if milestone.due_date %}<p class="project-date">Due {{ milestone.due_date|date:"M j, Y" }}</p>{% endif %}
+                                    </div>
+                                {% endif %}
+                                {% with tasks=milestone.tasks.all %}
+                                    {% if tasks %}
+                                        <ul class="task-card-list">
+                                            {% for task in tasks %}
+                                                <li class="task-card-item is-clickable">
+                                                    <div class="task-card-head">
+                                                        <button
+                                                            type="button"
+                                                            class="card-stretched-link task-title-btn"
+                                                            data-task-modal-open
+                                                            data-mode="edit"
+                                                            data-action-url="{% url 'owner_edit_task' project.pk task.pk %}"
+                                                            data-delete-url="{% url 'owner_delete_task' project.pk task.pk %}"
+                                                            data-milestone-name="{{ milestone.name }}"
+                                                            data-task-title="{{ task.title }}"
+                                                            data-task-priority="{{ task.priority }}"
+                                                            data-task-status="{{ task.status }}"
+                                                            data-task-deadline="{% if task.deadline %}{{ task.deadline|date:'Y-m-d' }}{% endif %}"
+                                                            data-task-description="{{ task.description }}"
+                                                            data-task-assignees="{% for assignment in task.assignments.all %}{{ assignment.project_member_id }}{% if not forloop.last %},{% endif %}{% endfor %}"
+                                                        >{{ task.title }}</button>
+                                                    </div>
+                                                    <div class="task-card-badges">
+                                                        <span class="status-badge {% if task.status == 'COMPLETED' %}status-completed{% elif task.status == 'IN_PROGRESS' %}status-in-progress{% else %}status-not-started{% endif %}">{{ task.get_status_display }}</span>
+                                                        <span class="priority-badge {% if task.priority == 'HIGH' %}priority-high{% elif task.priority == 'MEDIUM' %}priority-medium{% else %}priority-low{% endif %}">{{ task.get_priority_display }}</span>
+                                                    </div>
+                                                    {% if task.description %}<p class="project-description mt-sm">{{ task.description }}</p>{% endif %}
+                                                    <p class="project-date wrap-text mt-sm">
+                                                        {% if task.deadline %}Due {{ task.deadline|date:"M j, Y" }} &middot; {% endif %}
+                                                        Assigned:
+                                                        {% with assignments=task.assignments.all %}
+                                                            {% if assignments %}
+                                                                {% for assignment in assignments %}@{{ assignment.project_member.user.username }}{% if not forloop.last %}, {% endif %}{% endfor %}
+                                                            {% else %}
+                                                                Unassigned
+                                                            {% endif %}
+                                                        {% endwith %}
+                                                    </p>
+                                                </li>
+                                            {% endfor %}
+                                        </ul>
+                                    {% else %}
+                                        <p class="project-date">No tasks in this milestone yet.</p>
+                                    {% endif %}
+                                    <div class="milestone-card-footer">
+                                        <span>{{ tasks|length }} task{{ tasks|length|pluralize }}</span>
+                                        <button type="button" class="action-subtle card-interactive" data-task-modal-open data-mode="create" data-action-url="{% url 'owner_create_task' project.pk milestone.pk %}" data-milestone-name="{{ milestone.name }}">+ Add task</button>
+                                    </div>
+                                {% endwith %}
+                            </article>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <div class="panel empty-state">
+                        <p>No milestones in this phase yet. Add a milestone to begin adding tasks.</p>
+                    </div>
+                {% endif %}
+            {% endwith %}
+        </section>
+
+        <dialog class="modal-dialog modal-dialog-wide" id="owner-task-modal" aria-labelledby="owner-task-modal-title">
+            <div class="modal-header">
+                <div>
+                    <p class="project-date" id="owner-task-modal-milestone"></p>
+                    <h2 id="owner-task-modal-title">Edit task</h2>
+                </div>
+                <button type="button" class="icon-btn" data-dialog-close aria-label="Close task dialog" title="Close">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+            <div class="modal-body">
+                <form method="post" id="owner-task-modal-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="phase">
+                    <div class="field">
+                        <label for="modal-task-title">Title:</label>
+                        <input type="text" name="title" id="modal-task-title" maxlength="150" required>
+                    </div>
+                    <div class="form-row-3">
+                        <div class="field">
+                            <label for="modal-task-priority">Priority:</label>
+                            <select name="priority" id="modal-task-priority">
+                                {% for value, label in task_priority_choices %}
+                                    <option value="{{ value }}">{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label for="modal-task-status">Status:</label>
+                            <select name="status" id="modal-task-status">
+                                {% for value, label in task_status_choices %}
+                                    <option value="{{ value }}">{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label for="modal-task-deadline">Deadline:</label>
+                            <input type="date" name="deadline" id="modal-task-deadline">
+                        </div>
+                    </div>
+                    <div class="field">
+                        <label for="modal-task-description">Description:</label>
+                        <textarea name="description" id="modal-task-description" rows="4" placeholder="Describe the task..."></textarea>
+                    </div>
+                    <div class="field assignee-grid">
+                        <label>Members assigned:</label>
+                        {% if memberships %}
+                            <ul>
+                                {% for m in memberships %}
+                                    <li>
+                                        <label>
+                                            <input type="checkbox" name="assignees" value="{{ m.pk }}">
+                                            <span>{% if m.user.full_name %}{{ m.user.full_name }} (@{{ m.user.username }}){% else %}@{{ m.user.username }}{% endif %}</span>
+                                        </label>
+                                    </li>
+                                {% endfor %}
+                            </ul>
+                        {% else %}
+                            <p class="project-date wrap-text">No project members yet. Invite members to assign tasks.</p>
+                        {% endif %}
+                    </div>
+                    <div class="form-actions">
+                        <button class="submit" type="submit" id="owner-task-modal-submit">Save changes</button>
+                        <button class="button-link button-secondary" type="button" data-dialog-close>Cancel</button>
+                        <button class="button-link button-danger" type="submit" form="owner-task-delete-form" id="owner-task-modal-delete">Delete task</button>
+                    </div>
+                </form>
+                <form method="post" id="owner-task-delete-form" data-confirm="Delete this task? This action cannot be undone.">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="phase">
+                </form>
+            </div>
+        </dialog>
+
+        <dialog class="modal-dialog" id="owner-milestone-modal" aria-labelledby="owner-milestone-modal-title">
+            <div class="modal-header">
+                <div>
+                    <p class="project-date">{{ phase.sequence_order }}. {{ phase.name }}</p>
+                    <h2 id="owner-milestone-modal-title">Edit milestone</h2>
+                </div>
+                <button type="button" class="icon-btn" data-dialog-close aria-label="Close milestone dialog" title="Close">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+            <div class="modal-body">
+                <form method="post" id="owner-milestone-modal-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="phase">
+                    <div class="field">
+                        <label for="modal-milestone-name">Name:</label>
+                        <input type="text" name="name" id="modal-milestone-name" maxlength="150" required>
+                    </div>
+                    <div class="form-row-2">
+                        <div class="field">
+                            <label for="modal-milestone-status">Status:</label>
+                            <select name="status" id="modal-milestone-status">
+                                {% for value, label in milestone_status_choices %}
+                                    <option value="{{ value }}">{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label for="modal-milestone-due">Due date:</label>
+                            <input type="date" name="due_date" id="modal-milestone-due">
+                        </div>
+                    </div>
+                    <div class="field">
+                        <label for="modal-milestone-description">Description:</label>
+                        <textarea name="description" id="modal-milestone-description" rows="4" placeholder="Describe the milestone..."></textarea>
+                    </div>
+                    <div class="form-actions">
+                        <button class="submit" type="submit" id="owner-milestone-modal-submit">Save changes</button>
+                        <button class="button-link button-secondary" type="button" data-dialog-close>Cancel</button>
+                        <button class="button-link button-danger" type="submit" form="owner-milestone-delete-form" id="owner-milestone-modal-delete">Delete milestone</button>
+                    </div>
+                </form>
+                <form method="post" id="owner-milestone-delete-form" data-confirm="Delete this milestone and its tasks? This action cannot be undone.">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="phase">
+                </form>
+            </div>
+        </dialog>
+
+        <dialog class="modal-dialog" id="owner-phase-modal" aria-labelledby="owner-phase-modal-title">
+            <div class="modal-header">
+                <div>
+                    <p class="project-date">{{ project.name }}</p>
+                    <h2 id="owner-phase-modal-title">Edit phase</h2>
+                </div>
+                <button type="button" class="icon-btn" data-dialog-close aria-label="Close phase dialog" title="Close">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+            <div class="modal-body">
+                <form method="post" id="owner-phase-modal-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="phase">
+                    <div class="field">
+                        <label for="modal-phase-name">Name:</label>
+                        <input type="text" name="name" id="modal-phase-name" maxlength="100" required>
+                    </div>
+                    <div class="field">
+                        <label for="modal-phase-description">Description:</label>
+                        <textarea name="description" id="modal-phase-description" rows="4" placeholder="Describe what happens in this phase..."></textarea>
+                    </div>
+                    <div class="form-actions">
+                        <button class="submit" type="submit" id="owner-phase-modal-submit">Save changes</button>
+                        <button class="button-link button-secondary" type="button" data-dialog-close>Cancel</button>
+                        <button class="button-link button-danger" type="submit" form="owner-phase-delete-form" id="owner-phase-modal-delete">Delete phase</button>
+                    </div>
+                </form>
+                <form method="post" id="owner-phase-delete-form" data-confirm="Delete this phase along with all of its milestones and tasks? This action cannot be undone.">
+                    {% csrf_token %}
+                </form>
+            </div>
+        </dialog>
+    </main>
+{% endblock %}
