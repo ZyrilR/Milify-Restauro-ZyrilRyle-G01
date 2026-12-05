@@ -1,6 +1,7 @@
 import json
 from datetime import date, timedelta
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
@@ -858,6 +859,31 @@ class ProjectHardeningTests(TestCase):
         rendered_500 = render_to_string("500.html")
         self.assertIn("Something went wrong", rendered_500)
         self.assertIn("Error 500", rendered_500)
+
+    @override_settings(DEBUG=False, ALLOWED_HOSTS=["testserver"])
+    def test_anonymous_request_renders_custom_404_when_debug_is_false(self):
+        response = self.client.get("/does-not-exist-anonymous/")
+
+        self.assertEqual(response.status_code, 404)
+        self.assertTemplateUsed(response, "404.html")
+        self.assertContains(response, "Page not found", status_code=404)
+        self.assertNotContains(response, "Using the URLconf defined", status_code=404)
+
+
+class DeploymentConfigurationTests(TestCase):
+    def test_whitenoise_and_static_root_configured(self):
+        middleware = list(settings.MIDDLEWARE)
+        security_idx = middleware.index("django.middleware.security.SecurityMiddleware")
+        whitenoise_idx = middleware.index("whitenoise.middleware.WhiteNoiseMiddleware")
+
+        self.assertEqual(whitenoise_idx, security_idx + 1)
+        self.assertEqual(settings.STATIC_ROOT, settings.BASE_DIR / "staticfiles")
+
+    def test_wsgi_application_loads(self):
+        from milify.wsgi import application
+
+        self.assertIsNotNone(application)
+        self.assertTrue(callable(application))
 
 
 class ProjectPhaseModelTests(TestCase):
