@@ -2,21 +2,31 @@
 
 {% block title %}Delete {{ milestone.name }} | Milify{% endblock %}
 
+{% block page_back %}
+    <a class="back-link" href="{% url 'owner_phase_detail' project.pk milestone.phase.pk %}">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="15 18 9 12 15 6"></polyline>
+        </svg>
+        <span>Back to {{ milestone.phase.name }}</span>
+    </a>
+{% endblock %}
+
 {% block content %}
     <main class="workspace">
-        <div class="page-heading">
+        <div class="page-header">
             <div>
                 <h1>Delete milestone</h1>
                 <p class="intro">This action cannot be undone.</p>
             </div>
         </div>
-        <section class="panel" aria-labelledby="delete-milestone-title">
+        <section class="panel form-panel" aria-labelledby="delete-milestone-title">
             <h2 id="delete-milestone-title">Delete "{{ milestone.name }}"?</h2>
-            <p>This milestone in {{ project.name }} will be permanently removed.</p>
-            <form method="post" class="inline-actions" style="margin-top: 20px;">
+            <p class="intro">This milestone in {{ project.name }} will be permanently removed.</p>
+            <form method="post" class="form-actions">
                 {% csrf_token %}
+                {% if next_target %}<input type="hidden" name="next" value="{{ next_target }}">{% endif %}
                 <button class="submit button-danger" type="submit">Delete milestone</button>
-                <a class="button-link password-link" href="{% url 'owner_project_detail' project.pk %}">Cancel</a>
+                <a class="button-link button-secondary" href="{% if next_target == 'phase' %}{% url 'owner_phase_detail' project.pk milestone.phase.pk %}{% else %}{% url 'owner_project_detail' project.pk %}{% endif %}">Cancel</a>
             </form>
         </section>
     </main>

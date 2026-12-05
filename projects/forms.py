@@ -1,6 +1,7 @@
 import re
 
 from django import forms
+from django.db.models import Max
 
 from .models import (
     Milestone,
@@ -123,6 +124,7 @@ class ProjectPhaseForm(forms.ModelForm):
 
     def __init__(self, *args, project=None, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["sequence_order"].required = False
         if project is not None and not self.instance.pk:
             self.instance.project = project
 
@@ -137,7 +139,19 @@ class ProjectPhaseForm(forms.ModelForm):
 
     def clean_sequence_order(self):
         sequence_order = self.cleaned_data.get("sequence_order")
-        if sequence_order is None or sequence_order < 1:
+        if sequence_order is None:
+            if self.instance.pk:
+                return self.instance.sequence_order
+            if self.instance.project_id:
+                max_order = (
+                    self.instance.project.phases.aggregate(Max("sequence_order"))[
+                        "sequence_order__max"
+                    ]
+                    or 0
+                )
+                return max_order + 1
+            raise forms.ValidationError("Sequence order must be at least 1.")
+        if sequence_order < 1:
             raise forms.ValidationError("Sequence order must be at least 1.")
         project = self.instance.project if self.instance.project_id else None
         if project is not None:
@@ -197,7 +211,7 @@ class TaskForm(forms.ModelForm):
         queryset=ProjectMember.objects.none(),
         required=False,
         widget=forms.CheckboxSelectMultiple,
-        label="Assign to members",
+        label="Members assigned",
         help_text="Optional. Select one or more project members.",
     )
 

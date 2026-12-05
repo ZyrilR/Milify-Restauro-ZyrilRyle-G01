@@ -1,54 +1,137 @@
 {% extends "base.html" %}
 
 {% block title %}Projects you own | Milify{% endblock %}
+{% block topbar_context %}Dashboard{% endblock %}
 
 {% block content %}
     <main class="workspace">
-        <div class="page-heading">
+        <div class="page-header">
             <div>
                 <h1 id="dashboard-title">Owner workspace</h1>
                 <p class="intro">Create and manage your projects from one place.</p>
+            </div>
+            <div class="page-header-actions">
+                <button type="button" class="button-link" data-dialog-open="owner-create-project-modal" aria-haspopup="dialog">Create project</button>
             </div>
         </div>
         {% for message in messages %}
             <p class="message{% if 'error' in message.tags %} error{% endif %}" role="{% if 'error' in message.tags %}alert{% else %}status{% endif %}">{{ message }}</p>
         {% endfor %}
-        <section class="panel" aria-labelledby="projects-title">
-            <div class="page-heading">
-                <div>
-                    <h2 class="panel-heading" id="projects-title">Your projects</h2>
-                    <p class="intro">Manage the workspaces you own.</p>
+        <section class="overview-strip" aria-label="Workspace overview">
+            <article class="overview-panel">
+                <div class="overview-panel-head">
+                    <h2>Tasks due</h2>
+                    {% if workspace_overview.overdue_tasks_count %}
+                        <span class="priority-badge priority-high">{{ workspace_overview.overdue_tasks_count }} overdue</span>
+                    {% elif workspace_overview.due_tasks_total %}
+                        <span class="overview-count">{{ workspace_overview.due_tasks_total }} scheduled</span>
+                    {% endif %}
                 </div>
-                <a class="button-link" href="{% url 'owner_create_project' %}">Create project</a>
+                {% if workspace_overview.due_tasks %}
+                    <ul class="overview-due-list">
+                        {% for task in workspace_overview.due_tasks %}
+                            <li class="overview-due-item">
+                                <a class="overview-due-link" href="{% url 'owner_phase_detail' task.milestone.phase.project_id task.milestone.phase_id %}">
+                                    <div class="overview-due-main">
+                                        <div class="overview-due-title-row">
+                                            <span class="overview-due-title">{{ task.title }}</span>
+                                            <span class="priority-badge {% if task.priority == 'HIGH' %}priority-high{% elif task.priority == 'MEDIUM' %}priority-medium{% else %}priority-low{% endif %}">{{ task.get_priority_display }}</span>
+                                        </div>
+                                        <p class="overview-due-meta">{{ task.milestone.phase.project.name }} &middot; {{ task.milestone.name }}</p>
+                                    </div>
+                                    <span class="overview-due-date{% if task.is_overdue %} is-overdue{% elif task.is_due_today %} is-today{% endif %}">
+                                        {% if task.is_overdue %}Overdue &middot; {{ task.deadline|date:"M j" }}{% elif task.is_due_today %}Due today{% else %}{{ task.deadline|date:"M j, Y" }}{% endif %}
+                                    </span>
+                                </a>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p class="overview-due-empty">No upcoming task deadlines across your projects.</p>
+                {% endif %}
+            </article>
+            <article class="overview-panel">
+                <div class="overview-panel-head">
+                    <h2>Recent updates</h2>
+                    <a class="overview-panel-link" href="{% url 'owner_inbox' %}">Open inbox &rarr;</a>
+                </div>
+                {% if workspace_overview.recent_updates %}
+                    <ul class="overview-due-list">
+                        {% for task in workspace_overview.recent_updates %}
+                            <li class="overview-due-item">
+                                <a class="overview-due-link" href="{% url 'owner_phase_detail' task.milestone.phase.project_id task.milestone.phase_id %}">
+                                    <div class="overview-due-main">
+                                        <div class="overview-due-title-row">
+                                            <span class="overview-due-title">{{ task.title }}</span>
+                                            <span class="status-badge {% if task.status == 'COMPLETED' %}status-completed{% elif task.status == 'IN_PROGRESS' %}status-in-progress{% else %}status-not-started{% endif %}">{{ task.get_status_display }}</span>
+                                        </div>
+                                        <p class="overview-due-meta">{{ task.milestone.phase.project.name }} &middot; {% with assignments=task.assignments.all %}{% if assignments %}{% for assignment in assignments %}@{{ assignment.project_member.user.username }}{% if not forloop.last %}, {% endif %}{% endfor %}{% else %}Unassigned{% endif %}{% endwith %}</p>
+                                    </div>
+                                    <span class="overview-due-date">{{ task.updated_at|date:"M j" }}</span>
+                                </a>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p class="overview-due-empty">No recent task updates across your projects yet.</p>
+                {% endif %}
+            </article>
+        </section>
+        <section aria-labelledby="projects-title">
+            <div class="section-header">
+                <h2 id="projects-title">Your projects</h2>
             </div>
             <form class="search-bar" method="get" action="{% url 'owner_dashboard' %}">
                 <input type="search" name="q" value="{{ project_query }}" placeholder="Search projects by name..." aria-label="Search projects by name">
                 <button class="submit button-small" type="submit">Search</button>
                 {% if project_query %}
-                    <a class="button-link password-link button-small" href="{% url 'owner_dashboard' %}">Clear</a>
+                    <a class="button-link button-secondary button-small" href="{% url 'owner_dashboard' %}">Clear</a>
                 {% endif %}
             </form>
             {% if projects %}
-                <ul class="project-list">
+                <ul class="project-cards-grid">
                     {% for project in projects %}
-                        <li class="project-item">
+                        <li class="project-card">
                             <div>
-                                <h2><a href="{% url 'owner_project_detail' project.pk %}">{{ project.name }}</a></h2>
-                                {% if project.description %}<p class="project-description">{{ project.description }}</p>{% endif %}
+                                <div class="project-card-top">
+                                    <span class="template-pill">{{ project.template.name|default:"Custom" }}</span>
+                                    <a class="icon-btn card-interactive" href="{% url 'project_progress_report' project.pk %}" title="Progress report" aria-label="Progress report for {{ project.name }}">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <line x1="18" y1="20" x2="18" y2="10"></line>
+                                            <line x1="12" y1="20" x2="12" y2="4"></line>
+                                            <line x1="6" y1="20" x2="6" y2="14"></line>
+                                        </svg>
+                                    </a>
+                                </div>
+                                <h3 class="project-card-title"><a class="card-stretched-link" href="{% url 'owner_project_detail' project.pk %}">{{ project.name }}</a></h3>
+                                <p class="project-card-desc">{{ project.description|default:"No project description yet." }}</p>
+                            </div>
+                            <div>
                                 <div class="progress-block">
-                                    <p class="project-date" style="white-space: normal;">
+                                    <p class="project-date wrap-text">
                                         Tasks: {{ project.progress.completed_tasks }}/{{ project.progress.total_tasks }} ({{ project.progress.task_percent }}%) &middot;
                                         Milestones: {{ project.progress.completed_milestones }}/{{ project.progress.total_milestones }} ({{ project.progress.milestone_percent }}%)
                                     </p>
                                     <div class="progress-track" aria-hidden="true"><div class="progress-fill" style="width: {{ project.progress.task_percent }}%;"></div></div>
                                 </div>
+                                <div class="project-card-footer mt-md">
+                                    <span class="card-meta-count">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+                                            <circle cx="9" cy="7" r="4"></circle>
+                                            <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
+                                            <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                                        </svg>
+                                        {{ project.member_count }} member{{ project.member_count|pluralize }}
+                                    </span>
+                                    <span>Updated {{ project.updated_at|date:"M j, Y" }}</span>
+                                </div>
                             </div>
-                            <p class="project-date">Updated {{ project.updated_at|date:"M j, Y" }}</p>
                         </li>
                     {% endfor %}
                 </ul>
             {% else %}
-                <div class="empty-state">
+                <div class="panel empty-state">
                     {% if project_query %}
                         <h2>No matching projects</h2>
                         <p>No projects match "{{ project_query }}".</p>
@@ -59,5 +142,71 @@
                 </div>
             {% endif %}
         </section>
+
+        <dialog class="modal-dialog modal-dialog-xl" id="owner-create-project-modal" aria-labelledby="create-project-modal-title">
+            <div class="modal-header">
+                <div>
+                    <h2 id="create-project-modal-title">Create project</h2>
+                    <p class="project-date">Set up a workspace and optionally start from a predefined phase template.</p>
+                </div>
+                <button type="button" class="icon-btn" data-dialog-close aria-label="Close create project dialog" title="Close">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+            <div class="modal-body">
+                <form method="post" action="{% url 'owner_create_project' %}" id="owner-create-project-form">
+                    {% csrf_token %}
+                    <div class="field">
+                        <label for="modal-project-name">Project name:</label>
+                        <input type="text" name="name" id="modal-project-name" maxlength="150" placeholder="e.g. Milify Capstone Portal" required>
+                    </div>
+                    <div class="field">
+                        <label for="modal-project-description">Description:</label>
+                        <textarea name="description" id="modal-project-description" rows="3" placeholder="Briefly describe the project goals and scope..."></textarea>
+                    </div>
+                    <fieldset class="template-picker-fieldset">
+                        <legend>Starting template</legend>
+                        <div class="template-picker-grid">
+                            <label class="template-option-card">
+                                <div class="template-option-head">
+                                    <input type="radio" name="template" value="" checked>
+                                    <strong>Custom (Blank project)</strong>
+                                    <span class="template-pill">Flexible</span>
+                                </div>
+                                <p class="template-option-desc">Start with an empty workspace and define your own phases from scratch.</p>
+                            </label>
+                            {% for template in templates %}
+                                <label class="template-option-card">
+                                    <div class="template-option-head">
+                                        <input type="radio" name="template" value="{{ template.pk }}">
+                                        <strong>{{ template.name }}</strong>
+                                        {% with template_phases=template.phases.all %}
+                                            <span class="template-pill">{{ template_phases|length }} phase{{ template_phases|length|pluralize }}</span>
+                                        {% endwith %}
+                                    </div>
+                                    {% if template.description %}<p class="template-option-desc">{{ template.description }}</p>{% endif %}
+                                    {% with template_phases=template.phases.all %}
+                                        {% if template_phases %}
+                                            <ol class="template-phase-preview">
+                                                {% for tphase in template_phases %}
+                                                    <li>{{ tphase.name }}</li>
+                                                {% endfor %}
+                                            </ol>
+                                        {% endif %}
+                                    {% endwith %}
+                                </label>
+                            {% endfor %}
+                        </div>
+                    </fieldset>
+                    <div class="form-actions">
+                        <button class="submit" type="submit">Create project</button>
+                        <button class="button-link button-secondary" type="button" data-dialog-close>Cancel</button>
+                    </div>
+                </form>
+            </div>
+        </dialog>
     </main>
 {% endblock %}

@@ -1,5 +1,7 @@
+import json
 from datetime import date, timedelta
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
@@ -857,6 +859,31 @@ class ProjectHardeningTests(TestCase):
         rendered_500 = render_to_string("500.html")
         self.assertIn("Something went wrong", rendered_500)
         self.assertIn("Error 500", rendered_500)
+
+    @override_settings(DEBUG=False, ALLOWED_HOSTS=["testserver"])
+    def test_anonymous_request_renders_custom_404_when_debug_is_false(self):
+        response = self.client.get("/does-not-exist-anonymous/")
+
+        self.assertEqual(response.status_code, 404)
+        self.assertTemplateUsed(response, "404.html")
+        self.assertContains(response, "Page not found", status_code=404)
+        self.assertNotContains(response, "Using the URLconf defined", status_code=404)
+
+
+class DeploymentConfigurationTests(TestCase):
+    def test_whitenoise_and_static_root_configured(self):
+        middleware = list(settings.MIDDLEWARE)
+        security_idx = middleware.index("django.middleware.security.SecurityMiddleware")
+        whitenoise_idx = middleware.index("whitenoise.middleware.WhiteNoiseMiddleware")
+
+        self.assertEqual(whitenoise_idx, security_idx + 1)
+        self.assertEqual(settings.STATIC_ROOT, settings.BASE_DIR / "staticfiles")
+
+    def test_wsgi_application_loads(self):
+        from milify.wsgi import application
+
+        self.assertIsNotNone(application)
+        self.assertTrue(callable(application))
 
 
 class ProjectPhaseModelTests(TestCase):
@@ -2217,3 +2244,508 @@ class ProjectProgressAndReportTests(TestCase):
 
         self.client.force_login(self.outsider)
         self.assertEqual(self.client.get(report_url).status_code, 404)
+
+
+class SDDComplianceAndLifecycleTests(TestCase):
+    def test_upcoming_deadline_filter_excludes_completed_tasks(self):
+        owner = User.objects.create_user(
+            username="upcoming_owner",
+            email="upcoming_owner@example.com",
+            password="StrongPassword123!",
+            full_name="Upcoming Owner",
+            role=User.Role.OWNER,
+        )
+        member = User.objects.create_user(
+            username="upcoming_member",
+            email="upcoming_member@example.com",
+            password="StrongPassword123!",
+            full_name="Upcoming Member",
+            role=User.Role.MEMBER,
+        )
+        project = Project.objects.create(owner=owner, name="Deadline Filter Project")
+        ProjectMember.objects.create(project=project, user=member)
+        phase = ProjectPhase.objects.create(
+            project=project, name="Development", sequence_order=1
+        )
+        milestone = Milestone.objects.create(phase=phase, name="Release")
+        future_date = timezone.localdate() + timedelta(days=5)
+
+        active_upcoming = Task.objects.create(
+            milestone=milestone,
+            title="Active upcoming task",
+            status=Task.Status.TO_DO,
+            deadline=future_date,
+        )
+        Task.objects.create(
+            milestone=milestone,
+            title="Completed future task",
+            status=Task.Status.COMPLETED,
+            deadline=future_date,
+        )
+
+        self.client.force_login(owner)
+        owner_resp = self.client.get(
+            reverse("owner_project_detail", args=[project.pk]),
+            {"deadline": "upcoming"},
+        )
+        self.assertEqual(owner_resp.status_code, 200)
+        self.assertEqual(
+            [t.pk for t in owner_resp.context["filtered_tasks"]],
+            [active_upcoming.pk],
+        )
+
+        self.client.force_login(member)
+        member_resp = self.client.get(
+            reverse("member_project_detail", args=[project.pk]),
+            {"deadline": "upcoming"},
+        )
+        self.assertEqual(member_resp.status_code, 200)
+        self.assertEqual(
+            [t.pk for t in member_resp.context["filtered_tasks"]],
+            [active_upcoming.pk],
+        )
+
+    def test_member_status_update_cannot_tamper_with_other_task_fields(self):
+        owner = User.objects.create_user(
+            username="br16_owner",
+            email="br16_owner@example.com",
+            password="StrongPassword123!",
+            full_name="BR16 Owner",
+            role=User.Role.OWNER,
+        )
+        member = User.objects.create_user(
+            username="br16_member",
+            email="br16_member@example.com",
+            password="StrongPassword123!",
+            full_name="BR16 Member",
+            role=User.Role.MEMBER,
+        )
+        project = Project.objects.create(owner=owner, name="BR16 Project")
+        membership = ProjectMember.objects.create(project=project, user=member)
+        phase = ProjectPhase.objects.create(
+            project=project, name="Build", sequence_order=1
+        )
+        milestone = Milestone.objects.create(phase=phase, name="Sprint 1")
+        original_deadline = timezone.localdate() + timedelta(days=3)
+        task = Task.objects.create(
+            milestone=milestone,
+            title="Original Title",
+            description="Original Description",
+            priority=Task.Priority.HIGH,
+            deadline=original_deadline,
+            status=Task.Status.TO_DO,
+        )
+        TaskAssignment.objects.create(task=task, project_member=membership)
+
+        self.client.force_login(member)
+        response = self.client.post(
+            reverse("member_update_task_status", args=[task.pk]),
+            {
+                "status": Task.Status.IN_PROGRESS,
+                "title": "Tampered",
+                "description": "Tampered",
+                "priority": Task.Priority.LOW,
+                "deadline": "2099-01-01",
+            },
+        )
+        self.assertRedirects(
+            response,
+            reverse("member_project_detail", args=[project.pk]),
+            fetch_redirect_response=False,
+        )
+
+        task.refresh_from_db()
+        self.assertEqual(task.status, Task.Status.IN_PROGRESS)
+        self.assertEqual(task.title, "Original Title")
+        self.assertEqual(task.description, "Original Description")
+        self.assertEqual(task.priority, Task.Priority.HIGH)
+        self.assertEqual(task.deadline, original_deadline)
+
+    def test_full_owner_and_member_sdd_lifecycle_end_to_end(self):
+        password = "StrongPassword123!"
+        reg_url = reverse("register")
+        login_url = reverse("login")
+
+        # 1. Register Owner and Member
+        owner_reg = self.client.post(
+            reg_url,
+            {
+                "full_name": "E2E Owner",
+                "username": "e2e_owner",
+                "email": "e2e_owner@example.com",
+                "role": User.Role.OWNER,
+                "password1": password,
+                "password2": password,
+            },
+        )
+        self.assertRedirects(owner_reg, reg_url, fetch_redirect_response=False)
+
+        member_reg = self.client.post(
+            reg_url,
+            {
+                "full_name": "E2E Member",
+                "username": "e2e_member",
+                "email": "e2e_member@example.com",
+                "role": User.Role.MEMBER,
+                "password1": password,
+                "password2": password,
+            },
+        )
+        self.assertRedirects(member_reg, reg_url, fetch_redirect_response=False)
+
+        owner = User.objects.get(username="e2e_owner")
+        member = User.objects.get(username="e2e_member")
+
+        # 2. Log in as Owner -> redirected to owner_dashboard
+        owner_login = self.client.post(
+            login_url,
+            {"username": "e2e_owner", "password": password},
+            follow=True,
+        )
+        self.assertRedirects(owner_login, reverse("owner_dashboard"))
+
+        # 3. Create project from seeded "Web Application" template
+        template = ProjectTemplate.objects.get(name="Web Application")
+        create_project_resp = self.client.post(
+            reverse("owner_create_project"),
+            {
+                "name": "E2E Milify App",
+                "template": template.pk,
+                "description": "End-to-end verification project",
+            },
+        )
+        project = Project.objects.get(name="E2E Milify App")
+        self.assertRedirects(
+            create_project_resp,
+            reverse("owner_project_detail", args=[project.pk]),
+            fetch_redirect_response=False,
+        )
+        self.assertEqual(project.phases.count(), 5)
+
+        # 4. Add custom phase, milestone, invite code, and invite member by username
+        self.client.post(
+            reverse("owner_create_phase", args=[project.pk]),
+            {
+                "name": "Post-Release Maintenance",
+                "sequence_order": 6,
+                "description": "Ongoing monitoring",
+            },
+        )
+        custom_phase = project.phases.get(sequence_order=6)
+
+        self.client.post(
+            reverse("owner_create_milestone", args=[project.pk, custom_phase.pk]),
+            {
+                "name": "Production Launch",
+                "status": Milestone.Status.IN_PROGRESS,
+                "due_date": (timezone.localdate() + timedelta(days=10)).isoformat(),
+                "description": "Deploy live service",
+            },
+        )
+        milestone = custom_phase.milestones.get(name="Production Launch")
+
+        self.client.post(reverse("owner_generate_invite_code", args=[project.pk]))
+        project.refresh_from_db()
+        self.assertIsNotNone(project.invite_code)
+        self.assertRegex(project.invite_code, r"^[A-Z0-9]{6}$")
+
+        self.client.post(
+            reverse("owner_invite_by_username", args=[project.pk]),
+            {"username": member.username},
+        )
+        invitation = ProjectInvitation.objects.get(project=project, invitee=member)
+
+        # 5. Log out Owner, log in as Member, view invitations, and accept
+        self.client.post(reverse("logout"))
+        member_login = self.client.post(
+            login_url,
+            {"username": "e2e_member", "password": password},
+            follow=True,
+        )
+        self.assertRedirects(member_login, reverse("member_dashboard"))
+
+        invitations_resp = self.client.get(reverse("member_invitations"))
+        self.assertContains(invitations_resp, project.name)
+
+        accept_resp = self.client.post(
+            reverse("respond_to_invitation", args=[invitation.pk, "accept"])
+        )
+        self.assertRedirects(
+            accept_resp, reverse("member_dashboard"), fetch_redirect_response=False
+        )
+        membership = ProjectMember.objects.get(project=project, user=member)
+
+        # 6. Log in as Owner and create assigned task
+        self.client.post(reverse("logout"))
+        self.client.post(login_url, {"username": "e2e_owner", "password": password})
+        task_deadline = (timezone.localdate() + timedelta(days=4)).isoformat()
+        self.client.post(
+            reverse("owner_create_task", args=[project.pk, milestone.pk]),
+            {
+                "title": "Verify deployment checklist",
+                "priority": Task.Priority.HIGH,
+                "status": Task.Status.TO_DO,
+                "deadline": task_deadline,
+                "description": "Check all production settings",
+                "assignees": [str(membership.pk)],
+            },
+        )
+        task = Task.objects.get(milestone=milestone, title="Verify deployment checklist")
+        self.assertTrue(
+            TaskAssignment.objects.filter(task=task, project_member=membership).exists()
+        )
+
+        # 7. Log in as Member, filter tasks, update task status to COMPLETED, check report
+        self.client.post(reverse("logout"))
+        self.client.post(login_url, {"username": "e2e_member", "password": password})
+        filtered_resp = self.client.get(
+            reverse("member_project_detail", args=[project.pk]),
+            {"priority": Task.Priority.HIGH, "deadline": "upcoming"},
+        )
+        self.assertEqual(
+            [t.pk for t in filtered_resp.context["filtered_tasks"]],
+            [task.pk],
+        )
+
+        self.client.post(
+            reverse("member_update_task_status", args=[task.pk]),
+            {"status": Task.Status.COMPLETED},
+        )
+        member_report = self.client.get(
+            reverse("project_progress_report", args=[project.pk])
+        )
+        self.assertEqual(member_report.status_code, 200)
+        summary = member_report.context["report"]["summary"]
+        self.assertEqual(summary["completed_tasks"], 1)
+        self.assertEqual(summary["total_tasks"], 1)
+        self.assertEqual(summary["task_percent"], 100)
+        self.assertEqual(member_report.context["report"]["upcoming_tasks"], [])
+
+        # 8. Log in as Owner, complete milestone, verify report, then delete project (BR-18)
+        self.client.post(reverse("logout"))
+        self.client.post(login_url, {"username": "e2e_owner", "password": password})
+        self.client.post(
+            reverse("owner_edit_milestone", args=[project.pk, milestone.pk]),
+            {
+                "name": milestone.name,
+                "status": Milestone.Status.COMPLETED,
+                "due_date": milestone.due_date.isoformat(),
+                "description": milestone.description,
+            },
+        )
+        owner_report = self.client.get(
+            reverse("project_progress_report", args=[project.pk])
+        )
+        owner_summary = owner_report.context["report"]["summary"]
+        self.assertEqual(owner_summary["milestone_percent"], 100)
+        self.assertEqual(owner_summary["task_percent"], 100)
+
+        project_id = project.pk
+        delete_resp = self.client.post(reverse("owner_delete_project", args=[project_id]))
+        self.assertRedirects(
+            delete_resp, reverse("owner_dashboard"), fetch_redirect_response=False
+        )
+
+        self.assertFalse(Project.objects.filter(pk=project_id).exists())
+        self.assertFalse(ProjectPhase.objects.filter(project_id=project_id).exists())
+        self.assertFalse(Milestone.objects.filter(phase__project_id=project_id).exists())
+        self.assertFalse(Task.objects.filter(milestone__phase__project_id=project_id).exists())
+        self.assertFalse(ProjectMember.objects.filter(project_id=project_id).exists())
+        self.assertFalse(
+            TaskAssignment.objects.filter(project_member__project_id=project_id).exists()
+        )
+        self.assertFalse(ProjectInvitation.objects.filter(project_id=project_id).exists())
+        self.assertTrue(User.objects.filter(pk=owner.pk).exists())
+        self.assertTrue(User.objects.filter(pk=member.pk).exists())
+        self.assertTrue(ProjectTemplate.objects.filter(pk=template.pk).exists())
+
+
+class PhaseBoardAndReorderTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            username="board_owner",
+            email="board_owner@example.com",
+            password="StrongPassword123!",
+            full_name="Board Owner",
+            role=User.Role.OWNER,
+        )
+        self.other_owner = User.objects.create_user(
+            username="board_other_owner",
+            email="board_other_owner@example.com",
+            password="StrongPassword123!",
+            full_name="Other Owner",
+            role=User.Role.OWNER,
+        )
+        self.member = User.objects.create_user(
+            username="board_member",
+            email="board_member@example.com",
+            password="StrongPassword123!",
+            full_name="Board Member",
+            role=User.Role.MEMBER,
+        )
+        self.outsider = User.objects.create_user(
+            username="board_outsider",
+            email="board_outsider@example.com",
+            password="StrongPassword123!",
+            full_name="Outsider Member",
+            role=User.Role.MEMBER,
+        )
+        self.project = Project.objects.create(owner=self.owner, name="Board Project")
+        self.membership = ProjectMember.objects.create(
+            project=self.project, user=self.member
+        )
+        self.p1 = ProjectPhase.objects.create(
+            project=self.project, name="Discovery", sequence_order=1
+        )
+        self.p2 = ProjectPhase.objects.create(
+            project=self.project, name="Build", sequence_order=2
+        )
+        self.p3 = ProjectPhase.objects.create(
+            project=self.project, name="Launch", sequence_order=3
+        )
+        self.milestone = Milestone.objects.create(phase=self.p1, name="Kickoff")
+        self.task = Task.objects.create(milestone=self.milestone, title="Draft plan")
+        TaskAssignment.objects.create(task=self.task, project_member=self.membership)
+
+    def test_owner_and_member_phase_detail_views_and_access_control(self):
+        owner_url = reverse("owner_phase_detail", args=[self.project.pk, self.p1.pk])
+        member_url = reverse("member_phase_detail", args=[self.project.pk, self.p1.pk])
+
+        self.client.force_login(self.owner)
+        owner_resp = self.client.get(owner_url)
+        self.assertEqual(owner_resp.status_code, 200)
+        self.assertContains(owner_resp, "1. Discovery")
+        self.assertContains(owner_resp, "Kickoff")
+        self.assertContains(owner_resp, "Draft plan")
+        self.assertContains(
+            owner_resp, reverse("owner_edit_phase", args=[self.project.pk, self.p1.pk])
+        )
+        self.assertRedirects(
+            self.client.get(member_url),
+            reverse("dashboard"),
+            fetch_redirect_response=False,
+        )
+
+        self.client.force_login(self.member)
+        member_resp = self.client.get(member_url)
+        self.assertEqual(member_resp.status_code, 200)
+        self.assertContains(member_resp, "1. Discovery")
+        self.assertContains(member_resp, "Draft plan")
+        self.assertContains(
+            member_resp, reverse("member_update_task_status", args=[self.task.pk])
+        )
+        self.assertRedirects(
+            self.client.get(owner_url),
+            reverse("dashboard"),
+            fetch_redirect_response=False,
+        )
+
+        self.client.force_login(self.other_owner)
+        self.assertEqual(self.client.get(owner_url).status_code, 404)
+
+        self.client.force_login(self.outsider)
+        self.assertEqual(self.client.get(member_url).status_code, 404)
+
+    def test_owner_reorder_phases_updates_sequence_atomically_and_validates_payload(self):
+        reorder_url = reverse("owner_reorder_phases", args=[self.project.pk])
+
+        self.client.force_login(self.member)
+        forbidden = self.client.post(
+            reorder_url,
+            data=json.dumps({"phase_ids": [self.p3.pk, self.p1.pk, self.p2.pk]}),
+            content_type="application/json",
+        )
+        self.assertEqual(forbidden.status_code, 403)
+
+        self.client.force_login(self.other_owner)
+        not_found = self.client.post(
+            reorder_url,
+            data=json.dumps({"phase_ids": [self.p3.pk, self.p1.pk, self.p2.pk]}),
+            content_type="application/json",
+        )
+        self.assertEqual(not_found.status_code, 404)
+
+        self.client.force_login(self.owner)
+        bad_payload = self.client.post(
+            reorder_url,
+            data=json.dumps({"phase_ids": [self.p1.pk, self.p2.pk]}),
+            content_type="application/json",
+        )
+        self.assertEqual(bad_payload.status_code, 400)
+
+        ok_resp = self.client.post(
+            reorder_url,
+            data=json.dumps({"phase_ids": [self.p3.pk, self.p1.pk, self.p2.pk]}),
+            content_type="application/json",
+        )
+        self.assertEqual(ok_resp.status_code, 200)
+        self.assertEqual(
+            list(self.project.phases.order_by("sequence_order").values_list("pk", flat=True)),
+            [self.p3.pk, self.p1.pk, self.p2.pk],
+        )
+
+    def test_phase_form_auto_assigns_and_preserves_sequence_order_without_field(self):
+        self.client.force_login(self.owner)
+        create_url = reverse("owner_create_phase", args=[self.project.pk])
+
+        create_get = self.client.get(create_url)
+        self.assertNotContains(create_get, 'name="sequence_order"')
+
+        create_post = self.client.post(
+            create_url,
+            {"name": "Maintenance", "description": "Post launch"},
+            follow=True,
+        )
+        self.assertRedirects(
+            create_post, reverse("owner_project_detail", args=[self.project.pk])
+        )
+        created = ProjectPhase.objects.get(project=self.project, name="Maintenance")
+        self.assertEqual(created.sequence_order, 4)
+
+        edit_url = reverse("owner_edit_phase", args=[self.project.pk, created.pk])
+        edit_post = self.client.post(
+            edit_url,
+            {"name": "Maintenance & Support", "description": "Updated", "next": "phase"},
+            follow=True,
+        )
+        self.assertRedirects(
+            edit_post,
+            reverse("owner_phase_detail", args=[self.project.pk, created.pk]),
+        )
+        created.refresh_from_db()
+        self.assertEqual(created.sequence_order, 4)
+
+    def test_project_detail_renders_phase_board_members_dialog_and_hides_inline_phase_edit(self):
+        self.client.force_login(self.owner)
+        resp = self.client.get(reverse("owner_project_detail", args=[self.project.pk]))
+        self.assertContains(resp, 'class="phase-board"')
+        self.assertContains(resp, 'id="project-members-dialog"')
+        self.assertContains(
+            resp, reverse("owner_phase_detail", args=[self.project.pk, self.p1.pk])
+        )
+        self.assertNotContains(
+            resp, reverse("owner_edit_phase", args=[self.project.pk, self.p1.pk])
+        )
+
+    def test_owner_inbox_shows_activity_and_blocks_members(self):
+        self.task.status = Task.Status.COMPLETED
+        self.task.save()
+        ProjectInvitation.objects.create(
+            project=self.project,
+            invited_by=self.owner,
+            invitee=self.outsider,
+        )
+
+        inbox_url = reverse("owner_inbox")
+        self.client.force_login(self.member)
+        self.assertRedirects(
+            self.client.get(inbox_url),
+            reverse("dashboard"),
+            fetch_redirect_response=False,
+        )
+
+        self.client.force_login(self.owner)
+        resp = self.client.get(inbox_url)
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Draft plan")
+        self.assertContains(resp, f"@{self.outsider.username}")
