@@ -132,7 +132,9 @@ def _filter_project_tasks(request, project):
         if deadline == "overdue":
             tasks = tasks.filter(deadline__lt=today).exclude(status=Task.Status.COMPLETED)
         elif deadline == "upcoming":
-            tasks = tasks.filter(deadline__gte=today)
+            tasks = tasks.filter(deadline__gte=today).exclude(
+                status=Task.Status.COMPLETED
+            )
         elif deadline == "no_deadline":
             tasks = tasks.filter(deadline__isnull=True)
         filtered_tasks = list(
