@@ -2,20 +2,31 @@
 
 {% block title %}Pending invitations | Milify{% endblock %}
 
+{% block page_back %}
+    <a class="back-link" href="{% url 'member_dashboard' %}">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="15 18 9 12 15 6"></polyline>
+        </svg>
+        <span>Back to dashboard</span>
+    </a>
+{% endblock %}
+
 {% block content %}
     <main class="workspace">
-        <div class="page-heading">
+        <div class="page-header">
             <div>
                 <h1 id="pending-invitations-title">Pending invitations</h1>
-                <p class="intro">Review invitations sent to your Milify account.</p>
+                <p class="intro">Review invitations sent to your Milify account or join with an invite code.</p>
             </div>
-            <a class="button-link" href="{% url 'member_join_project' %}">Enter invite code</a>
+            <div class="page-header-actions">
+                <a class="button-link" href="{% url 'member_join_project' %}">Join project</a>
+            </div>
         </div>
         {% for message in messages %}
-            <p class="message{% if message.tags == 'error' %} error{% endif %}" role="status">{{ message }}</p>
+            <p class="message{% if 'error' in message.tags %} error{% endif %}" role="{% if 'error' in message.tags %}alert{% else %}status{% endif %}">{{ message }}</p>
         {% endfor %}
         <section class="panel" aria-labelledby="invitation-list-title">
-            <h2 id="invitation-list-title">Invitations</h2>
+            <h2 class="panel-heading" id="invitation-list-title">Invitations</h2>
             {% if pending_invitations %}
                 <ul class="project-list">
                     {% for invitation in pending_invitations %}
@@ -24,21 +35,23 @@
                                 <h3>{{ invitation.project.name }}</h3>
                                 <p class="project-description">Invited by {{ invitation.invited_by.full_name|default:invitation.invited_by.username }} on {{ invitation.created_at|date:"M j, Y" }}.</p>
                             </div>
-                            <div style="display: flex; gap: 10px;">
+                            <div class="inline-actions">
                                 <form method="post" action="{% url 'respond_to_invitation' invitation.pk 'accept' %}">
                                     {% csrf_token %}
-                                    <button class="submit" type="submit">Accept</button>
+                                    <button class="submit button-small" type="submit">Accept</button>
                                 </form>
                                 <form method="post" action="{% url 'respond_to_invitation' invitation.pk 'decline' %}">
                                     {% csrf_token %}
-                                    <button class="submit password-link" type="submit">Decline</button>
+                                    <button class="submit button-secondary button-small" type="submit">Decline</button>
                                 </form>
                             </div>
                         </li>
                     {% endfor %}
                 </ul>
             {% else %}
-                <p>You do not have any pending invitations.</p>
+                <div class="empty-state">
+                    <p>You do not have any pending invitations.</p>
+                </div>
             {% endif %}
         </section>
     </main>

@@ -2,9 +2,18 @@
 
 {% block title %}{% if task %}Edit {{ task.title }}{% else %}Add task{% endif %} | Milify{% endblock %}
 
+{% block page_back %}
+    <a class="back-link" href="{% url 'owner_phase_detail' project.pk milestone.phase.pk %}">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="15 18 9 12 15 6"></polyline>
+        </svg>
+        <span>Back to {{ milestone.phase.name }}</span>
+    </a>
+{% endblock %}
+
 {% block content %}
     <main class="workspace">
-        <div class="page-heading">
+        <div class="page-header">
             <div>
                 <h1>{% if task %}Edit task{% else %}Add task{% endif %}</h1>
                 <p class="intro">Milestone: {{ milestone.name }} &middot; {{ project.name }}</p>
@@ -14,22 +23,46 @@
             <h2 id="task-form-title">{% if task %}Task details{% else %}New task{% endif %}</h2>
             <form method="post">
                 {% csrf_token %}
+                {% if next_target %}<input type="hidden" name="next" value="{{ next_target }}">{% endif %}
                 {% if form.non_field_errors %}<div class="error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
-                {% for field in form %}
-                    <div class="field{% if field.name == 'assignees' %} checkbox-list{% endif %}">
-                        {{ field.label_tag }}
-                        {% if field.name == "assignees" and not form.fields.assignees.queryset.exists %}
-                            <p class="project-date">No project members yet. Invite members to assign tasks.</p>
-                        {% else %}
-                            {{ field }}
-                            {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
-                        {% endif %}
-                        {% for error in field.errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
+                <div class="field">
+                    {{ form.title.label_tag }}{{ form.title }}
+                    {% for error in form.title.errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
+                </div>
+                <div class="form-row-3">
+                    <div class="field">
+                        {{ form.priority.label_tag }}{{ form.priority }}
+                        {% for error in form.priority.errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
                     </div>
-                {% endfor %}
-                <div class="inline-actions">
+                    <div class="field">
+                        {{ form.status.label_tag }}{{ form.status }}
+                        {% for error in form.status.errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
+                    </div>
+                    <div class="field">
+                        {{ form.deadline.label_tag }}{{ form.deadline }}
+                        {% for error in form.deadline.errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
+                    </div>
+                </div>
+                <div class="field">
+                    {{ form.description.label_tag }}{{ form.description }}
+                    {% for error in form.description.errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
+                </div>
+                <div class="field assignee-grid">
+                    {{ form.assignees.label_tag }}
+                    {% if not form.fields.assignees.queryset.exists %}
+                        <p class="project-date wrap-text">No project members yet. Invite members to assign tasks.</p>
+                    {% else %}
+                        {{ form.assignees }}
+                        {% if form.assignees.help_text %}<div class="help">{{ form.assignees.help_text }}</div>{% endif %}
+                    {% endif %}
+                    {% for error in form.assignees.errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
+                </div>
+                <div class="form-actions">
                     <button class="submit" type="submit">{% if task %}Save changes{% else %}Add task{% endif %}</button>
-                    <a class="button-link password-link" href="{% url 'owner_project_detail' project.pk %}">Cancel</a>
+                    <a class="button-link button-secondary" href="{% if next_target == 'phase' %}{% url 'owner_phase_detail' project.pk milestone.phase.pk %}{% else %}{% url 'owner_project_detail' project.pk %}{% endif %}">Cancel</a>
+                    {% if task %}
+                        <a class="button-link button-danger" href="{% url 'owner_delete_task' project.pk task.pk %}{% if next_target == 'phase' %}?next=phase{% endif %}">Delete task</a>
+                    {% endif %}
                 </div>
             </form>
         </section>
