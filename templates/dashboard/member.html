@@ -1,34 +1,34 @@
 {% extends "base.html" %}
 
 {% block title %}Projects you’ve joined | Milify{% endblock %}
+{% block topbar_context %}Dashboard{% endblock %}
 
 {% block content %}
     <main class="workspace">
-        <div class="page-heading">
+        <div class="page-header">
             <div>
                 <h1 id="dashboard-title">Member workspace</h1>
                 <p class="intro">Accept a project invitation or enter an invite code to join a team.</p>
+            </div>
+            <div class="page-header-actions">
+                <a class="button-link" href="{% url 'member_join_project' %}">Join project</a>
             </div>
         </div>
         {% for message in messages %}
             <p class="message{% if 'error' in message.tags %} error{% endif %}" role="{% if 'error' in message.tags %}alert{% else %}status{% endif %}">{{ message }}</p>
         {% endfor %}
         <section class="panel" aria-labelledby="projects-title">
-            <div class="page-heading">
+            <div class="section-header">
                 <div>
-                    <h2 class="panel-heading" id="projects-title">Projects you’ve joined</h2>
+                    <h2 id="projects-title">Projects you’ve joined</h2>
                     <p class="intro">Workspaces shared with you by project owners.</p>
-                </div>
-                <div style="display: flex; gap: 10px;">
-                    <a class="button-link password-link" href="{% url 'member_invitations' %}">Pending invitations</a>
-                    <a class="button-link" href="{% url 'member_join_project' %}">Join project</a>
                 </div>
             </div>
             <form class="search-bar" method="get" action="{% url 'member_dashboard' %}">
                 <input type="search" name="q" value="{{ project_query }}" placeholder="Search joined projects by name..." aria-label="Search joined projects by name">
                 <button class="submit button-small" type="submit">Search</button>
                 {% if project_query %}
-                    <a class="button-link password-link button-small" href="{% url 'member_dashboard' %}">Clear</a>
+                    <a class="button-link button-secondary button-small" href="{% url 'member_dashboard' %}">Clear</a>
                 {% endif %}
             </form>
             {% if memberships %}
@@ -40,7 +40,7 @@
                                 {% if membership.project.description %}<p class="project-description">{{ membership.project.description }}</p>{% endif %}
                                 <p class="project-date">Owner: {{ membership.project.owner.full_name|default:membership.project.owner.username }}</p>
                                 <div class="progress-block">
-                                    <p class="project-date" style="white-space: normal;">
+                                    <p class="project-date wrap-text">
                                         Tasks: {{ membership.progress.completed_tasks }}/{{ membership.progress.total_tasks }} ({{ membership.progress.task_percent }}%) &middot;
                                         Milestones: {{ membership.progress.completed_milestones }}/{{ membership.progress.total_milestones }} ({{ membership.progress.milestone_percent }}%)
                                     </p>
@@ -58,7 +58,7 @@
                         <p>No joined projects match "{{ project_query }}".</p>
                     {% else %}
                         <h2>No joined projects yet</h2>
-                        <p>Use a code shared by a project owner or accept a pending invitation.</p>
+                        <p>Use a code shared by a project owner or accept a pending invitation from your inbox.</p>
                     {% endif %}
                 </div>
             {% endif %}
@@ -75,7 +75,7 @@
                                     <span class="status-badge {% if assignment.task.status == 'COMPLETED' %}status-completed{% elif assignment.task.status == 'IN_PROGRESS' %}status-in-progress{% else %}status-not-started{% endif %}">{{ assignment.task.get_status_display }}</span>
                                     <span class="priority-badge {% if assignment.task.priority == 'HIGH' %}priority-high{% elif assignment.task.priority == 'MEDIUM' %}priority-medium{% else %}priority-low{% endif %}">{{ assignment.task.get_priority_display }}</span>
                                 </div>
-                                <p class="project-date">
+                                <p class="project-date wrap-text">
                                     <a href="{% url 'member_project_detail' assignment.project_member.project.pk %}">{{ assignment.project_member.project.name }}</a>
                                     &middot; {{ assignment.task.milestone.phase.name }} &middot; {{ assignment.task.milestone.name }}
                                     {% if assignment.task.deadline %} &middot; Due {{ assignment.task.deadline|date:"M j, Y" }}{% endif %}

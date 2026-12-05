@@ -1,10 +1,11 @@
 {% extends "base.html" %}
 
 {% block title %}{% if phase %}Edit {{ phase.name }}{% else %}Add phase{% endif %} | Milify{% endblock %}
+{% block topbar_context %}Projects{% endblock %}
 
 {% block content %}
     <main class="workspace">
-        <div class="page-heading">
+        <div class="page-header">
             <div>
                 <h1>{% if phase %}Edit phase{% else %}Add phase{% endif %}</h1>
                 <p class="intro">{% if phase %}Update this phase in {{ project.name }}.{% else %}Organize a new stage of work in {{ project.name }}.{% endif %}</p>
@@ -22,9 +23,9 @@
                         {% for error in field.errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
                     </div>
                 {% endfor %}
-                <div class="inline-actions">
+                <div class="form-actions">
                     <button class="submit" type="submit">{% if phase %}Save changes{% else %}Add phase{% endif %}</button>
-                    <a class="button-link password-link" href="{% url 'owner_project_detail' project.pk %}">Cancel</a>
+                    <a class="button-link button-secondary" href="{% url 'owner_project_detail' project.pk %}">Cancel</a>
                 </div>
             </form>
         </section>

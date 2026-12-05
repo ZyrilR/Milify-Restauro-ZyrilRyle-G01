@@ -1,10 +1,11 @@
 {% extends "base.html" %}
 
 {% block title %}{% if task %}Edit {{ task.title }}{% else %}Add task{% endif %} | Milify{% endblock %}
+{% block topbar_context %}Projects{% endblock %}
 
 {% block content %}
     <main class="workspace">
-        <div class="page-heading">
+        <div class="page-header">
             <div>
                 <h1>{% if task %}Edit task{% else %}Add task{% endif %}</h1>
                 <p class="intro">Milestone: {{ milestone.name }} &middot; {{ project.name }}</p>
@@ -19,7 +20,7 @@
                     <div class="field{% if field.name == 'assignees' %} checkbox-list{% endif %}">
                         {{ field.label_tag }}
                         {% if field.name == "assignees" and not form.fields.assignees.queryset.exists %}
-                            <p class="project-date">No project members yet. Invite members to assign tasks.</p>
+                            <p class="project-date wrap-text">No project members yet. Invite members to assign tasks.</p>
                         {% else %}
                             {{ field }}
                             {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
@@ -27,9 +28,9 @@
                         {% for error in field.errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
                     </div>
                 {% endfor %}
-                <div class="inline-actions">
+                <div class="form-actions">
                     <button class="submit" type="submit">{% if task %}Save changes{% else %}Add task{% endif %}</button>
-                    <a class="button-link password-link" href="{% url 'owner_project_detail' project.pk %}">Cancel</a>
+                    <a class="button-link button-secondary" href="{% url 'owner_project_detail' project.pk %}">Cancel</a>
                 </div>
             </form>
         </section>

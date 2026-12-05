@@ -1,38 +1,39 @@
 {% extends "base.html" %}
 
 {% block title %}{{ project.name }} | Milify{% endblock %}
+{% block topbar_context %}Projects{% endblock %}
 
 {% block content %}
     <main class="workspace">
-        <div class="page-heading">
+        <div class="page-header">
             <div>
                 <h1>{{ project.name }}</h1>
                 <p class="intro">{{ project.description|default:"No project description yet." }}</p>
+            </div>
+            <div class="page-header-actions">
+                <a class="button-link" href="{% url 'project_progress_report' project.pk %}">View progress report</a>
+                <a class="button-link button-secondary" href="{% url 'owner_edit_project' project.pk %}">Edit project</a>
+                <a class="button-link button-danger" href="{% url 'owner_delete_project' project.pk %}">Delete project</a>
             </div>
         </div>
         {% for message in messages %}
             <p class="message{% if 'error' in message.tags %} error{% endif %}" role="{% if 'error' in message.tags %}alert{% else %}status{% endif %}">{{ message }}</p>
         {% endfor %}
         <section class="panel" aria-labelledby="project-details-title">
-            <h2 id="project-details-title">Project details</h2>
-            <dl class="profile-details">
+            <h2 class="panel-heading" id="project-details-title">Project details</h2>
+            <dl class="meta-grid">
                 <div><dt>Owner</dt><dd>{{ project.owner.full_name|default:project.owner.username }}</dd></div>
                 <div><dt>Template</dt><dd>{{ project.template.name|default:"None (Custom)" }}</dd></div>
                 <div><dt>Created</dt><dd>{{ project.created_at|date:"M j, Y" }}</dd></div>
                 <div><dt>Last updated</dt><dd>{{ project.updated_at|date:"M j, Y" }}</dd></div>
             </dl>
-            <div class="progress-block" style="margin-top: 16px;">
-                <p class="project-date" style="white-space: normal;">
+            <div class="progress-block mt-md">
+                <p class="project-date wrap-text">
                     Task progress: {{ progress.completed_tasks }}/{{ progress.total_tasks }} ({{ progress.task_percent }}%) &middot;
                     Milestones: {{ progress.completed_milestones }}/{{ progress.total_milestones }} ({{ progress.milestone_percent }}%)
                     {% if progress.overdue_tasks %} &middot; Overdue: {{ progress.overdue_tasks }}{% endif %}
                 </p>
                 <div class="progress-track" aria-hidden="true"><div class="progress-fill" style="width: {{ progress.task_percent }}%;"></div></div>
-            </div>
-            <div class="inline-actions" style="margin-top: 20px;">
-                <a class="button-link" href="{% url 'project_progress_report' project.pk %}">View progress report</a>
-                <a class="button-link password-link" href="{% url 'owner_edit_project' project.pk %}">Edit project</a>
-                <a class="button-link button-danger" href="{% url 'owner_delete_project' project.pk %}">Delete project</a>
             </div>
         </section>
         <section class="panel" aria-labelledby="task-filter-title">
@@ -49,15 +50,15 @@
                 <div class="inline-actions">
                     <button class="submit button-small" type="submit">Filter tasks</button>
                     {% if has_active_filters %}
-                        <a class="button-link password-link button-small" href="{% url 'owner_project_detail' project.pk %}">Clear filters</a>
+                        <a class="button-link button-secondary button-small" href="{% url 'owner_project_detail' project.pk %}">Clear filters</a>
                     {% endif %}
                 </div>
             </form>
             {% if has_active_filters %}
-                <div style="margin-top: 20px;">
+                <div class="mt-lg">
                     <p class="project-date">{{ filtered_tasks|length }} matching task{{ filtered_tasks|length|pluralize }}</p>
                     {% if filtered_tasks %}
-                        <ul class="project-list" style="margin-top: 10px;">
+                        <ul class="project-list mt-sm">
                             {% for task in filtered_tasks %}
                                 <li class="project-item">
                                     <div>
@@ -66,7 +67,7 @@
                                             <span class="status-badge {% if task.status == 'COMPLETED' %}status-completed{% elif task.status == 'IN_PROGRESS' %}status-in-progress{% else %}status-not-started{% endif %}">{{ task.get_status_display }}</span>
                                             <span class="priority-badge {% if task.priority == 'HIGH' %}priority-high{% elif task.priority == 'MEDIUM' %}priority-medium{% else %}priority-low{% endif %}">{{ task.get_priority_display }}</span>
                                         </div>
-                                        <p class="project-date">
+                                        <p class="project-date wrap-text">
                                             {{ task.milestone.phase.sequence_order }}. {{ task.milestone.phase.name }} &middot; {{ task.milestone.name }}
                                             {% if task.deadline %} &middot; Due {{ task.deadline|date:"M j, Y" }}{% endif %}
                                             &middot; Assigned:
@@ -80,14 +81,14 @@
                                         </p>
                                     </div>
                                     <div class="inline-actions">
-                                        <a class="button-link password-link button-small" href="{% url 'owner_edit_task' project.pk task.pk %}">Edit task</a>
+                                        <a class="button-link button-secondary button-small" href="{% url 'owner_edit_task' project.pk task.pk %}">Edit task</a>
                                         <a class="button-link button-small button-danger" href="{% url 'owner_delete_task' project.pk task.pk %}">Delete task</a>
                                     </div>
                                 </li>
                             {% endfor %}
                         </ul>
                     {% else %}
-                        <p class="project-date" style="margin-top: 10px;">No tasks match your current filters.</p>
+                        <p class="project-date mt-sm">No tasks match your current filters.</p>
                     {% endif %}
                 </div>
             {% endif %}
@@ -107,7 +108,7 @@
                             </div>
                             <div class="inline-actions">
                                 <a class="button-link button-small" href="{% url 'owner_create_milestone' project.pk phase.pk %}">Add milestone</a>
-                                <a class="button-link password-link button-small" href="{% url 'owner_edit_phase' project.pk phase.pk %}">Edit phase</a>
+                                <a class="button-link button-secondary button-small" href="{% url 'owner_edit_phase' project.pk phase.pk %}">Edit phase</a>
                                 <a class="button-link button-small button-danger" href="{% url 'owner_delete_phase' project.pk phase.pk %}">Delete phase</a>
                             </div>
                         </div>
@@ -127,7 +128,7 @@
                                                 </div>
                                                 <div class="inline-actions">
                                                     <a class="button-link button-small" href="{% url 'owner_create_task' project.pk milestone.pk %}">Add task</a>
-                                                    <a class="button-link password-link button-small" href="{% url 'owner_edit_milestone' project.pk milestone.pk %}">Edit</a>
+                                                    <a class="button-link button-secondary button-small" href="{% url 'owner_edit_milestone' project.pk milestone.pk %}">Edit</a>
                                                     <a class="button-link button-small button-danger" href="{% url 'owner_delete_milestone' project.pk milestone.pk %}">Delete</a>
                                                 </div>
                                             </div>
@@ -143,7 +144,7 @@
                                                                         <span class="priority-badge {% if task.priority == 'HIGH' %}priority-high{% elif task.priority == 'MEDIUM' %}priority-medium{% else %}priority-low{% endif %}">{{ task.get_priority_display }}</span>
                                                                     </div>
                                                                     {% if task.description %}<p class="project-description">{{ task.description }}</p>{% endif %}
-                                                                    <p class="project-date">
+                                                                    <p class="project-date wrap-text">
                                                                         {% if task.deadline %}Due {{ task.deadline|date:"M j, Y" }} &middot; {% endif %}
                                                                         Assigned:
                                                                         {% with assignments=task.assignments.all %}
@@ -156,14 +157,14 @@
                                                                     </p>
                                                                 </div>
                                                                 <div class="inline-actions">
-                                                                    <a class="button-link password-link button-small" href="{% url 'owner_edit_task' project.pk task.pk %}">Edit task</a>
+                                                                    <a class="button-link button-secondary button-small" href="{% url 'owner_edit_task' project.pk task.pk %}">Edit task</a>
                                                                     <a class="button-link button-small button-danger" href="{% url 'owner_delete_task' project.pk task.pk %}">Delete task</a>
                                                                 </div>
                                                             </li>
                                                         {% endfor %}
                                                     </ul>
                                                 {% else %}
-                                                    <p class="project-date" style="margin-top: 8px;">No tasks in this milestone yet.</p>
+                                                    <p class="project-date mt-sm">No tasks in this milestone yet.</p>
                                                 {% endif %}
                                             {% endwith %}
                                         </li>
@@ -179,71 +180,73 @@
                 <p>No phases yet. Add a phase to organize your project milestones.</p>
             {% endif %}
         </section>
-        <section class="panel" aria-labelledby="project-members-title">
-            <h2 id="project-members-title">Project members</h2>
-            {% if memberships %}
-                <ul class="project-list">
-                    {% for membership in memberships %}
-                        <li class="project-item">
-                            <div>
-                                <strong>{{ membership.user.full_name|default:membership.user.username }}</strong>
-                                <p class="project-date">@{{ membership.user.username }} &middot; Joined {{ membership.joined_at|date:"M j, Y" }}</p>
-                            </div>
-                            <div class="inline-actions">
-                                <form method="post" action="{% url 'owner_remove_member' project.pk membership.pk %}">
-                                    {% csrf_token %}
-                                    <button class="submit button-small button-danger" type="submit">Remove</button>
-                                </form>
-                            </div>
-                        </li>
+        <div class="split-panels">
+            <section class="panel" aria-labelledby="project-members-title">
+                <h2 class="panel-heading" id="project-members-title">Project members</h2>
+                {% if memberships %}
+                    <ul class="project-list">
+                        {% for membership in memberships %}
+                            <li class="project-item">
+                                <div>
+                                    <strong>{{ membership.user.full_name|default:membership.user.username }}</strong>
+                                    <p class="project-date">@{{ membership.user.username }} &middot; Joined {{ membership.joined_at|date:"M j, Y" }}</p>
+                                </div>
+                                <div class="inline-actions">
+                                    <form method="post" action="{% url 'owner_remove_member' project.pk membership.pk %}">
+                                        {% csrf_token %}
+                                        <button class="submit button-small button-danger" type="submit">Remove</button>
+                                    </form>
+                                </div>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p class="intro">No members have joined this project yet.</p>
+                {% endif %}
+            </section>
+            <section class="panel" aria-labelledby="project-invites-title">
+                <h2 class="panel-heading" id="project-invites-title">Invite members</h2>
+                <p class="intro mb-md">Invite an existing member by username or generate a six-character code to share.</p>
+                <form method="post" action="{% url 'owner_invite_by_username' project.pk %}">
+                    {% csrf_token %}
+                    {% for field in username_invite_form %}
+                        <div class="field">
+                            {{ field.label_tag }}{{ field }}
+                            {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
+                            {% for error in field.errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
+                        </div>
                     {% endfor %}
-                </ul>
-            {% else %}
-                <p>No members have joined this project yet.</p>
-            {% endif %}
-        </section>
-        <section class="panel" aria-labelledby="project-invites-title">
-            <h2 id="project-invites-title">Invite members</h2>
-            <p>Invite an existing member by username or generate a six-character code to share.</p>
-            <form method="post" action="{% url 'owner_invite_by_username' project.pk %}">
-                {% csrf_token %}
-                {% for field in username_invite_form %}
-                    <div class="field">
-                        {{ field.label_tag }}{{ field }}
-                        {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
-                        {% for error in field.errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
-                    </div>
-                {% endfor %}
-                <button class="submit" type="submit">Send invitation</button>
-            </form>
-            <form method="post" action="{% url 'owner_generate_invite_code' project.pk %}" style="margin-top: 24px;">
-                {% csrf_token %}
-                <button class="submit" type="submit">{% if project.invite_code %}Generate a new code{% else %}Generate invite code{% endif %}</button>
-            </form>
-            {% if project.invite_code %}
-                <p class="message" role="status">Share this code with a member: <strong>{{ project.invite_code }}</strong></p>
-            {% endif %}
-            <h3>Pending invitations</h3>
-            {% if pending_invitations %}
-                <ul class="project-list">
-                    {% for invitation in pending_invitations %}
-                        <li class="project-item">
-                            <div>
-                                <span>@{{ invitation.invitee.username }}</span>
-                                <p class="project-date">Sent {{ invitation.created_at|date:"M j, Y" }}</p>
-                            </div>
-                            <div class="inline-actions">
-                                <form method="post" action="{% url 'owner_cancel_invitation' project.pk invitation.pk %}">
-                                    {% csrf_token %}
-                                    <button class="submit button-small button-danger" type="submit">Cancel</button>
-                                </form>
-                            </div>
-                        </li>
-                    {% endfor %}
-                </ul>
-            {% else %}
-                <p>No pending invitations.</p>
-            {% endif %}
-        </section>
+                    <button class="submit" type="submit">Send invitation</button>
+                </form>
+                <form class="mt-lg" method="post" action="{% url 'owner_generate_invite_code' project.pk %}">
+                    {% csrf_token %}
+                    <button class="submit button-secondary" type="submit">{% if project.invite_code %}Generate a new code{% else %}Generate invite code{% endif %}</button>
+                </form>
+                {% if project.invite_code %}
+                    <p class="message mt-md" role="status">Share this code with a member: <strong>{{ project.invite_code }}</strong></p>
+                {% endif %}
+                <h3 class="mt-lg">Pending invitations</h3>
+                {% if pending_invitations %}
+                    <ul class="project-list mt-sm">
+                        {% for invitation in pending_invitations %}
+                            <li class="project-item">
+                                <div>
+                                    <span>@{{ invitation.invitee.username }}</span>
+                                    <p class="project-date">Sent {{ invitation.created_at|date:"M j, Y" }}</p>
+                                </div>
+                                <div class="inline-actions">
+                                    <form method="post" action="{% url 'owner_cancel_invitation' project.pk invitation.pk %}">
+                                        {% csrf_token %}
+                                        <button class="submit button-small button-danger" type="submit">Cancel</button>
+                                    </form>
+                                </div>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p class="project-date">No pending invitations.</p>
+                {% endif %}
+            </section>
+        </div>
     </main>
 {% endblock %}

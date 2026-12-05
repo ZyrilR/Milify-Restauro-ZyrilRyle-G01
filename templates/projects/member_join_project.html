@@ -1,17 +1,18 @@
 {% extends "base.html" %}
 
 {% block title %}Join a project | Milify{% endblock %}
+{% block topbar_context %}Inbox{% endblock %}
 
 {% block content %}
     <main class="workspace">
-        <div class="page-heading">
+        <div class="page-header">
             <div>
                 <h1 id="join-project-title">Join a project</h1>
                 <p class="intro">Enter the six-character invite code shared by a project owner.</p>
             </div>
         </div>
         {% for message in messages %}
-            <p class="message{% if message.tags == 'error' %} error{% endif %}" role="status">{{ message }}</p>
+            <p class="message{% if 'error' in message.tags %} error{% endif %}" role="{% if 'error' in message.tags %}alert{% else %}status{% endif %}">{{ message }}</p>
         {% endfor %}
         <section class="panel form-panel" aria-labelledby="invite-code-title">
             <h2 id="invite-code-title">Use an invite code</h2>
@@ -24,8 +25,10 @@
                         {% for error in field.errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
                     </div>
                 {% endfor %}
-                <button class="submit" type="submit">Find invitation</button>
-                <a class="button-link password-link" href="{% url 'member_invitations' %}">View pending invitations</a>
+                <div class="form-actions">
+                    <button class="submit" type="submit">Find invitation</button>
+                    <a class="button-link button-secondary" href="{% url 'member_invitations' %}">View pending invitations</a>
+                </div>
             </form>
         </section>
     </main>

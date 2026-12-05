@@ -1,16 +1,19 @@
 {% extends "base.html" %}
 
 {% block title %}Your profile | Milify{% endblock %}
+{% block topbar_context %}Profile{% endblock %}
 
 {% block content %}
     <main class="workspace">
-        <div class="page-heading">
+        <div class="page-header">
             <div>
                 <h1 id="profile-title">Your profile</h1>
                 <p class="intro">View and update your account information.</p>
             </div>
         </div>
-        {% for message in messages %}<p class="message" role="status">{{ message }}</p>{% endfor %}
+        {% for message in messages %}
+            <p class="message{% if 'error' in message.tags %} error{% endif %}" role="{% if 'error' in message.tags %}alert{% else %}status{% endif %}">{{ message }}</p>
+        {% endfor %}
         <div class="profile-grid">
             <section class="panel" aria-labelledby="account-details-title">
                 <h2 class="panel-heading" id="account-details-title">Account details</h2>
@@ -37,10 +40,12 @@
                                 {% for error in field.errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
                             </div>
                         {% endfor %}
-                        <button class="submit" type="submit">Save changes</button>
+                        <div class="form-actions">
+                            <button class="submit" type="submit">Save changes</button>
+                            <a class="button-link button-secondary" href="{% url 'change_password' %}">Change password</a>
+                        </div>
                     </form>
                 </section>
-                <a class="button-link password-link" href="{% url 'change_password' %}">Change password</a>
             </div>
         </div>
     </main>

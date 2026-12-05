@@ -1,10 +1,11 @@
 {% extends "base.html" %}
 
 {% block title %}Delete {{ task.title }} | Milify{% endblock %}
+{% block topbar_context %}Projects{% endblock %}
 
 {% block content %}
     <main class="workspace">
-        <div class="page-heading">
+        <div class="page-header">
             <div>
                 <h1>Delete task</h1>
                 <p class="intro">This action cannot be undone.</p>
@@ -12,11 +13,11 @@
         </div>
         <section class="panel" aria-labelledby="delete-task-title">
             <h2 id="delete-task-title">Delete "{{ task.title }}"?</h2>
-            <p>This task and its assignments in {{ project.name }} will be permanently removed.</p>
-            <form method="post" class="inline-actions" style="margin-top: 20px;">
+            <p class="intro">This task and its assignments in {{ project.name }} will be permanently removed.</p>
+            <form method="post" class="form-actions">
                 {% csrf_token %}
                 <button class="submit button-danger" type="submit">Delete task</button>
-                <a class="button-link password-link" href="{% url 'owner_project_detail' project.pk %}">Cancel</a>
+                <a class="button-link button-secondary" href="{% url 'owner_project_detail' project.pk %}">Cancel</a>
             </form>
         </section>
     </main>

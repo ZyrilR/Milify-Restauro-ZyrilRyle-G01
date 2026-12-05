@@ -2,6 +2,8 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
+from projects.models import Project, ProjectInvitation, ProjectMember
+
 
 User = get_user_model()
 
@@ -115,3 +117,56 @@ class DashboardRoleTests(TestCase):
                     follow=True,
                 )
                 self.assertRedirects(response, reverse(route))
+
+    def test_sidebar_renders_dashboard_expandable_projects_and_no_join_tab(self):
+        owned_project = Project.objects.create(owner=self.owner, name="Alpha Roadmap")
+        joined_project = Project.objects.create(owner=self.owner, name="Beta Launch")
+        invited_project = Project.objects.create(owner=self.owner, name="Gamma Docs")
+        ProjectMember.objects.create(project=joined_project, user=self.member)
+        ProjectInvitation.objects.create(
+            project=invited_project,
+            invited_by=self.owner,
+            invitee=self.member,
+        )
+
+        self.client.force_login(self.owner)
+        owner_resp = self.client.get(reverse("owner_dashboard"))
+        owner_html = owner_resp.content.decode()
+        owner_sidebar = owner_html.split("</aside>", 1)[0]
+        self.assertContains(owner_resp, 'id="app-sidebar"')
+        self.assertContains(owner_resp, 'id="sidebar-projects-disclosure"')
+        self.assertIn(
+            reverse("owner_project_detail", args=[owned_project.pk]),
+            owner_sidebar,
+        )
+        self.assertNotIn('class="inbox-button', owner_html)
+        self.assertNotContains(owner_resp, "Join project")
+
+        self.client.force_login(self.member)
+        member_resp = self.client.get(reverse("member_dashboard"))
+        member_html = member_resp.content.decode()
+        member_sidebar = member_html.split("</aside>", 1)[0]
+        self.assertContains(member_resp, 'id="app-sidebar"')
+        self.assertContains(member_resp, 'id="sidebar-projects-disclosure"')
+        self.assertIn(
+            reverse("member_project_detail", args=[joined_project.pk]),
+            member_sidebar,
+        )
+        self.assertNotIn(reverse("member_join_project"), member_sidebar)
+        self.assertContains(member_resp, 'class="inbox-button"')
+        self.assertContains(member_resp, '<span class="inbox-badge">1</span>')
+        self.assertContains(member_resp, "Join project")
+
+        inbox_resp = self.client.get(reverse("member_invitations"))
+        self.assertContains(inbox_resp, 'class="inbox-button is-active"')
+        self.assertContains(inbox_resp, reverse("member_join_project"))
+        self.assertContains(inbox_resp, "Join project")
+
+    def test_owner_dashboard_search_keeps_sidebar_consistent(self):
+        Project.objects.create(owner=self.owner, name="Alpha Roadmap")
+        Project.objects.create(owner=self.owner, name="Beta Service")
+
+        self.client.force_login(self.owner)
+        resp = self.client.get(reverse("owner_dashboard"), {"q": "Alpha"})
+        self.assertContains(resp, "Alpha Roadmap")
+        self.assertNotContains(resp, "Beta Service")

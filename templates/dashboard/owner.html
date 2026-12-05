@@ -1,31 +1,34 @@
 {% extends "base.html" %}
 
 {% block title %}Projects you own | Milify{% endblock %}
+{% block topbar_context %}Dashboard{% endblock %}
 
 {% block content %}
     <main class="workspace">
-        <div class="page-heading">
+        <div class="page-header">
             <div>
                 <h1 id="dashboard-title">Owner workspace</h1>
                 <p class="intro">Create and manage your projects from one place.</p>
+            </div>
+            <div class="page-header-actions">
+                <a class="button-link" href="{% url 'owner_create_project' %}">Create project</a>
             </div>
         </div>
         {% for message in messages %}
             <p class="message{% if 'error' in message.tags %} error{% endif %}" role="{% if 'error' in message.tags %}alert{% else %}status{% endif %}">{{ message }}</p>
         {% endfor %}
         <section class="panel" aria-labelledby="projects-title">
-            <div class="page-heading">
+            <div class="section-header">
                 <div>
-                    <h2 class="panel-heading" id="projects-title">Your projects</h2>
+                    <h2 id="projects-title">Your projects</h2>
                     <p class="intro">Manage the workspaces you own.</p>
                 </div>
-                <a class="button-link" href="{% url 'owner_create_project' %}">Create project</a>
             </div>
             <form class="search-bar" method="get" action="{% url 'owner_dashboard' %}">
                 <input type="search" name="q" value="{{ project_query }}" placeholder="Search projects by name..." aria-label="Search projects by name">
                 <button class="submit button-small" type="submit">Search</button>
                 {% if project_query %}
-                    <a class="button-link password-link button-small" href="{% url 'owner_dashboard' %}">Clear</a>
+                    <a class="button-link button-secondary button-small" href="{% url 'owner_dashboard' %}">Clear</a>
                 {% endif %}
             </form>
             {% if projects %}
@@ -36,7 +39,7 @@
                                 <h2><a href="{% url 'owner_project_detail' project.pk %}">{{ project.name }}</a></h2>
                                 {% if project.description %}<p class="project-description">{{ project.description }}</p>{% endif %}
                                 <div class="progress-block">
-                                    <p class="project-date" style="white-space: normal;">
+                                    <p class="project-date wrap-text">
                                         Tasks: {{ project.progress.completed_tasks }}/{{ project.progress.total_tasks }} ({{ project.progress.task_percent }}%) &middot;
                                         Milestones: {{ project.progress.completed_milestones }}/{{ project.progress.total_milestones }} ({{ project.progress.milestone_percent }}%)
                                     </p>
