@@ -219,8 +219,6 @@ def member_dashboard(request):
             "memberships": memberships,
             "project_query": project_query,
             "status_filter": status_filter,
-            "assigned_tasks": assigned_tasks,
-            "task_status_choices": Task.Status.choices,
             "workspace_overview": _build_member_overview(request.user, assigned_tasks),
         },
     )
