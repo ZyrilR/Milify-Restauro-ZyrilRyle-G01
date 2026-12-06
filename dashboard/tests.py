@@ -2,7 +2,15 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
-from projects.models import Project, ProjectInvitation, ProjectMember
+from projects.models import (
+    Milestone,
+    Project,
+    ProjectInvitation,
+    ProjectMember,
+    ProjectPhase,
+    ProjectTemplate,
+    Task,
+)
 
 
 User = get_user_model()
@@ -182,3 +190,121 @@ class DashboardRoleTests(TestCase):
         resp = self.client.get(reverse("owner_dashboard"), {"q": "Alpha"})
         self.assertContains(resp, "Alpha Roadmap")
         self.assertNotContains(resp, "Beta Service")
+
+    def test_owner_dashboard_status_filter_and_template_pills(self):
+        web_template = ProjectTemplate.objects.get(name="Web Application")
+        in_progress_project = Project.objects.create(
+            owner=self.owner,
+            name="Web Portal",
+            template=web_template,
+        )
+        phase1 = ProjectPhase.objects.create(
+            project=in_progress_project, name="Build", sequence_order=1
+        )
+        milestone1 = Milestone.objects.create(
+            phase=phase1, name="MVP", status=Milestone.Status.IN_PROGRESS
+        )
+        Task.objects.create(
+            milestone=milestone1, title="Done task", status=Task.Status.COMPLETED
+        )
+        Task.objects.create(
+            milestone=milestone1, title="Open task", status=Task.Status.TO_DO
+        )
+
+        completed_project = Project.objects.create(
+            owner=self.owner,
+            name="Done Custom App",
+        )
+        phase2 = ProjectPhase.objects.create(
+            project=completed_project, name="Release", sequence_order=1
+        )
+        milestone2 = Milestone.objects.create(
+            phase=phase2, name="Ship", status=Milestone.Status.COMPLETED
+        )
+        Task.objects.create(
+            milestone=milestone2, title="Deploy", status=Task.Status.COMPLETED
+        )
+
+        blank_project = Project.objects.create(owner=self.owner, name="Fresh Idea")
+
+        self.client.force_login(self.owner)
+        all_resp = self.client.get(reverse("owner_dashboard"))
+        self.assertContains(all_resp, 'class="projects-toolbar"')
+        self.assertContains(all_resp, "data-projects-view")
+        self.assertContains(all_resp, "template-pill-sky")
+        self.assertContains(all_resp, "template-pill-lavender")
+        all_grid = all_resp.content.decode().split("data-projects-grid>", 1)[1].split("</ul>", 1)[0]
+        self.assertIn("Web Portal", all_grid)
+        self.assertIn("Done Custom App", all_grid)
+        self.assertIn("Fresh Idea", all_grid)
+
+        in_prog_resp = self.client.get(
+            reverse("owner_dashboard"), {"status": "in_progress"}
+        )
+        self.assertEqual(
+            [p.name for p in in_prog_resp.context["projects"]],
+            ["Fresh Idea", "Web Portal"],
+        )
+        in_prog_grid = in_prog_resp.content.decode().split("data-projects-grid>", 1)[1].split("</ul>", 1)[0]
+        self.assertIn("Web Portal", in_prog_grid)
+        self.assertIn("Fresh Idea", in_prog_grid)
+        self.assertNotIn("Done Custom App", in_prog_grid)
+
+        completed_resp = self.client.get(
+            reverse("owner_dashboard"), {"status": "completed"}
+        )
+        self.assertEqual(
+            [p.name for p in completed_resp.context["projects"]],
+            ["Done Custom App"],
+        )
+        completed_grid = completed_resp.content.decode().split("data-projects-grid>", 1)[1].split("</ul>", 1)[0]
+        self.assertIn("Done Custom App", completed_grid)
+        self.assertNotIn("Web Portal", completed_grid)
+        self.assertNotIn("Fresh Idea", completed_grid)
+
+        combined_resp = self.client.get(
+            reverse("owner_dashboard"), {"status": "completed", "q": "Done"}
+        )
+        self.assertEqual(
+            [p.name for p in combined_resp.context["projects"]],
+            ["Done Custom App"],
+        )
+
+    def test_member_dashboard_status_filter(self):
+        in_prog = Project.objects.create(owner=self.owner, name="Active Member App")
+        p1 = ProjectPhase.objects.create(project=in_prog, name="Dev", sequence_order=1)
+        m1 = Milestone.objects.create(phase=p1, name="M1")
+        Task.objects.create(milestone=m1, title="Pending", status=Task.Status.TO_DO)
+
+        done = Project.objects.create(owner=self.owner, name="Finished Member App")
+        p2 = ProjectPhase.objects.create(project=done, name="QA", sequence_order=1)
+        m2 = Milestone.objects.create(
+            phase=p2, name="M2", status=Milestone.Status.COMPLETED
+        )
+        Task.objects.create(milestone=m2, title="Passed", status=Task.Status.COMPLETED)
+
+        ProjectMember.objects.create(project=in_prog, user=self.member)
+        ProjectMember.objects.create(project=done, user=self.member)
+
+        self.client.force_login(self.member)
+        completed_resp = self.client.get(
+            reverse("member_dashboard"), {"status": "completed"}
+        )
+        self.assertEqual(
+            [m.project.name for m in completed_resp.context["memberships"]],
+            ["Finished Member App"],
+        )
+        completed_grid = completed_resp.content.decode().split("data-projects-grid>", 1)[1].split("</ul>", 1)[0]
+        self.assertIn("Finished Member App", completed_grid)
+        self.assertNotIn("Active Member App", completed_grid)
+
+        in_prog_resp = self.client.get(
+            reverse("member_dashboard"), {"status": "in_progress"}
+        )
+        self.assertEqual(
+            [m.project.name for m in in_prog_resp.context["memberships"]],
+            ["Active Member App"],
+        )
+        in_prog_grid = in_prog_resp.content.decode().split("data-projects-grid>", 1)[1].split("</ul>", 1)[0]
+        self.assertIn("Active Member App", in_prog_grid)
+        self.assertNotIn("Finished Member App", in_prog_grid)

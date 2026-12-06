@@ -63,23 +63,59 @@
         {% for message in messages %}
             <p class="message{% if 'error' in message.tags %} error{% endif %}" role="{% if 'error' in message.tags %}alert{% else %}status{% endif %}">{{ message }}</p>
         {% endfor %}
-        <section class="panel" aria-labelledby="task-filter-title">
-            <h2 class="panel-heading" id="task-filter-title">Search &amp; filter tasks</h2>
+        <section class="mt-lg" aria-labelledby="project-phases-title">
             <form method="get" action="{% url 'owner_project_detail' project.pk %}">
-                <div class="filter-bar">
-                    {{ task_filter_form.q }}
-                    <button class="submit button-small" type="submit">Filter tasks</button>
-                    <button type="button" class="button-link button-secondary button-small" data-filter-toggle aria-controls="owner-filter-drawer" aria-expanded="{% if has_active_filters %}true{% else %}false{% endif %}">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
-                        </svg>
-                        <span>Filters</span>
-                    </button>
-                    {% if has_active_filters %}
-                        <a class="button-link button-secondary button-small" href="{% url 'owner_project_detail' project.pk %}">Clear filters</a>
-                    {% endif %}
+                <div class="phases-toolbar">
+                    <div class="phases-toolbar-left">
+                        <div class="phases-heading-group">
+                            <h2 id="project-phases-title">Phases</h2>
+                            <span class="phases-count-pill">{{ phases|length }}</span>
+                        </div>
+                        <div class="segmented-control" role="group" aria-label="Phases layout">
+                            <button type="button" class="segmented-tab is-active" data-phases-view="board" aria-pressed="true">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <rect x="3" y="3" width="7" height="18" rx="1"></rect>
+                                    <rect x="14" y="3" width="7" height="12" rx="1"></rect>
+                                </svg>
+                                <span>Board</span>
+                            </button>
+                            <button type="button" class="segmented-tab" data-phases-view="list" aria-pressed="false">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <line x1="8" y1="6" x2="21" y2="6"></line>
+                                    <line x1="8" y1="12" x2="21" y2="12"></line>
+                                    <line x1="8" y1="18" x2="21" y2="18"></line>
+                                    <line x1="3" y1="6" x2="3.01" y2="6"></line>
+                                    <line x1="3" y1="12" x2="3.01" y2="12"></line>
+                                    <line x1="3" y1="18" x2="3.01" y2="18"></line>
+                                </svg>
+                                <span>List</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="phases-toolbar-right">
+                        <div class="phases-search-input">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <circle cx="11" cy="11" r="8"></circle>
+                                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                            </svg>
+                            {{ task_filter_form.q }}
+                        </div>
+                        <button type="button" class="phases-filter-btn" data-filter-toggle aria-controls="owner-filter-drawer" aria-expanded="{% if has_active_filters %}true{% else %}false{% endif %}">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+                            </svg>
+                            <span>Filters</span>
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <polyline points="6 9 12 15 18 9"></polyline>
+                            </svg>
+                        </button>
+                        {% if has_active_filters %}
+                            <a class="button-link button-secondary button-small" href="{% url 'owner_project_detail' project.pk %}">Clear</a>
+                        {% endif %}
+                        <button type="button" class="button-link button-small" data-phase-modal-open data-mode="create" data-action-url="{% url 'owner_create_phase' project.pk %}">+ Add phase</button>
+                    </div>
                 </div>
-                <div class="filter-drawer" id="owner-filter-drawer"{% if not has_active_filters %} hidden{% endif %}>
+                <div class="panel filter-drawer-panel" id="owner-filter-drawer"{% if not has_active_filters %} hidden{% endif %}>
                     <div class="filter-grid">
                         {% for field in task_filter_form %}
                             {% if field.name != "q" %}
@@ -90,10 +126,16 @@
                             {% endif %}
                         {% endfor %}
                     </div>
+                    <div class="filter-drawer-actions">
+                        <button class="submit button-small" type="submit">Apply filters</button>
+                        {% if has_active_filters %}
+                            <a class="button-link button-secondary button-small" href="{% url 'owner_project_detail' project.pk %}">Reset</a>
+                        {% endif %}
+                    </div>
                 </div>
             </form>
             {% if has_active_filters %}
-                <div class="mt-lg">
+                <div class="panel mt-md">
                     <p class="project-date">{{ filtered_tasks|length }} matching task{{ filtered_tasks|length|pluralize }}</p>
                     {% if filtered_tasks %}
                         <ul class="project-list mt-sm">
@@ -140,80 +182,92 @@
                     {% endif %}
                 </div>
             {% endif %}
-        </section>
-        <section class="mt-lg" aria-labelledby="project-phases-title">
-            <div class="section-header">
-                <div>
-                    <h2 id="project-phases-title">Phases</h2>
-                    <p class="reorder-hint">Drag phase cards to reorder &middot; click any card to manage milestones and tasks. <span id="phase-reorder-status" role="status"></span></p>
-                </div>
-                <button type="button" class="button-link button-small" data-phase-modal-open data-mode="create" data-action-url="{% url 'owner_create_phase' project.pk %}">+ Add phase</button>
-            </div>
+            <p class="reorder-hint mt-sm">Drag phase cards to reorder &middot; click any card to manage milestones and tasks. <span id="phase-reorder-status" role="status"></span></p>
             <div id="phase-board-csrf" hidden>{% csrf_token %}</div>
             {% if phases %}
-                <div class="phase-board" data-reorder-url="{% url 'owner_reorder_phases' project.pk %}">
-                    {% for phase in phases %}
-                        <article class="phase-board-card" draggable="true" data-phase-card data-phase-id="{{ phase.pk }}">
-                            <div>
-                                <div class="phase-board-card-head">
-                                    <h3 class="phase-board-title">
-                                        <a class="phase-title-link card-stretched-link" data-phase-name="{{ phase.name }}" href="{% url 'owner_phase_detail' project.pk phase.pk %}">{{ phase.sequence_order }}. {{ phase.name }}</a>
-                                    </h3>
-                                    <span class="phase-drag-handle card-interactive" title="Drag to reorder phase" aria-hidden="true">
-                                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                            <circle cx="9" cy="6" r="1"></circle>
-                                            <circle cx="9" cy="12" r="1"></circle>
-                                            <circle cx="9" cy="18" r="1"></circle>
-                                            <circle cx="15" cy="6" r="1"></circle>
-                                            <circle cx="15" cy="12" r="1"></circle>
-                                            <circle cx="15" cy="18" r="1"></circle>
-                                        </svg>
-                                    </span>
-                                </div>
-                                {% if phase.description %}<p class="phase-board-desc">{{ phase.description }}</p>{% endif %}
-                                {% with milestones=phase.milestones.all %}
-                                    {% if milestones %}
-                                        <div class="phase-board-milestones mt-md">
-                                            {% for milestone in milestones %}
-                                                <div class="phase-mini-milestone">
-                                                    <div class="phase-mini-milestone-head">
-                                                        <strong>{{ milestone.name }}</strong>
-                                                        <span class="status-badge {% if milestone.status == 'COMPLETED' %}status-completed{% elif milestone.status == 'IN_PROGRESS' %}status-in-progress{% else %}status-not-started{% endif %}">{{ milestone.get_status_display }}</span>
-                                                    </div>
-                                                    {% with tasks=milestone.tasks.all %}
-                                                        {% if tasks %}
-                                                            <ul class="phase-mini-task-list">
-                                                                {% for task in tasks %}
-                                                                    <li class="phase-mini-task">
-                                                                        <span class="phase-mini-task-title">{{ task.title }}</span>
-                                                                        <span class="phase-mini-task-meta">
-                                                                            {% with assignments=task.assignments.all %}
-                                                                                {% if assignments %}
-                                                                                    {% for assignment in assignments %}@{{ assignment.project_member.user.username }}{% if not forloop.last %}, {% endif %}{% endfor %}
-                                                                                {% else %}
-                                                                                    {{ task.get_priority_display }}
-                                                                                {% endif %}
-                                                                            {% endwith %}
-                                                                        </span>
-                                                                    </li>
-                                                                {% endfor %}
-                                                            </ul>
-                                                        {% endif %}
-                                                    {% endwith %}
-                                                </div>
-                                            {% endfor %}
+                <div class="phase-board-shell">
+                    <div class="phase-board" data-phases-board data-reorder-url="{% url 'owner_reorder_phases' project.pk %}">
+                        {% for phase in phases %}
+                            <article class="phase-board-card" draggable="true" data-phase-card data-phase-id="{{ phase.pk }}">
+                                <div class="phase-board-card-body">
+                                    <div class="phase-board-card-head">
+                                        <h3 class="phase-board-title">
+                                            <a class="phase-title-link card-stretched-link" data-phase-name="{{ phase.name }}" href="{% url 'owner_phase_detail' project.pk phase.pk %}">{{ phase.sequence_order }}. {{ phase.name }}</a>
+                                        </h3>
+                                        <div class="phase-head-meta">
+                                            <span class="phase-task-counter">{{ phase.completed_tasks_count }}/{{ phase.total_tasks_count }} tasks</span>
+                                            <span class="phase-drag-handle card-interactive" title="Drag to reorder phase" aria-hidden="true">
+                                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                                    <circle cx="9" cy="6" r="1"></circle>
+                                                    <circle cx="9" cy="12" r="1"></circle>
+                                                    <circle cx="9" cy="18" r="1"></circle>
+                                                    <circle cx="15" cy="6" r="1"></circle>
+                                                    <circle cx="15" cy="12" r="1"></circle>
+                                                    <circle cx="15" cy="18" r="1"></circle>
+                                                </svg>
+                                            </span>
                                         </div>
-                                    {% else %}
-                                        <p class="project-date mt-md">No milestones in this phase yet.</p>
-                                    {% endif %}
-                                {% endwith %}
-                            </div>
-                            <div class="phase-board-footer">
-                                <span>{{ phase.milestones.all|length }} milestone{{ phase.milestones.all|length|pluralize }}</span>
-                                <span class="phase-open-link" aria-hidden="true">Open phase &rarr;</span>
-                            </div>
-                        </article>
-                    {% endfor %}
+                                    </div>
+                                    {% if phase.description %}<p class="phase-board-desc">{{ phase.description }}</p>{% endif %}
+                                    {% with milestones=phase.milestones.all %}
+                                        {% if milestones %}
+                                            <div class="phase-board-milestones mt-md">
+                                                {% for milestone in milestones %}
+                                                    <div class="phase-mini-milestone">
+                                                        <div class="phase-mini-milestone-head">
+                                                            <strong>{{ milestone.name }}</strong>
+                                                            <span class="status-badge {% if milestone.status == 'COMPLETED' %}status-completed{% elif milestone.status == 'IN_PROGRESS' %}status-in-progress{% else %}status-not-started{% endif %}">{{ milestone.get_status_display }}</span>
+                                                        </div>
+                                                        {% with tasks=milestone.tasks.all %}
+                                                            {% if tasks %}
+                                                                <ul class="phase-mini-task-list">
+                                                                    {% for task in tasks %}
+                                                                        <li class="phase-mini-task">
+                                                                            <span class="phase-mini-task-left">
+                                                                                <span class="mini-task-check is-{{ task.status|lower }}" aria-hidden="true">
+                                                                                    {% if task.status == 'COMPLETED' %}
+                                                                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                                                                                            <path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm4.71 7.71-5.5 5.5a1 1 0 0 1-1.42 0l-2.5-2.5a1 1 0 1 1 1.42-1.42l1.79 1.8 4.79-4.8a1 1 0 1 1 1.42 1.42z"></path>
+                                                                                        </svg>
+                                                                                    {% elif task.status == 'IN_PROGRESS' %}
+                                                                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+                                                                                            <circle cx="12" cy="12" r="9" fill="#d9ece2" stroke="currentColor" stroke-width="1.6"></circle>
+                                                                                            <path d="M12 3a9 9 0 0 1 9 9h-9z" fill="currentColor"></path>
+                                                                                        </svg>
+                                                                                    {% else %}
+                                                                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                                                                                            <circle cx="12" cy="12" r="9"></circle>
+                                                                                        </svg>
+                                                                                    {% endif %}
+                                                                                </span>
+                                                                                <span class="phase-mini-task-title">{{ task.title }}</span>
+                                                                            </span>
+                                                                            <span class="priority-badge {% if task.priority == 'HIGH' %}priority-high{% elif task.priority == 'MEDIUM' %}priority-medium{% else %}priority-low{% endif %}">{{ task.get_priority_display }}</span>
+                                                                        </li>
+                                                                    {% endfor %}
+                                                                </ul>
+                                                            {% endif %}
+                                                        {% endwith %}
+                                                    </div>
+                                                {% endfor %}
+                                            </div>
+                                        {% else %}
+                                            <p class="project-date mt-md">No milestones in this phase yet.</p>
+                                        {% endif %}
+                                    {% endwith %}
+                                </div>
+                                <div class="phase-board-footer">
+                                    <span>{{ phase.milestones.all|length }} milestone{{ phase.milestones.all|length|pluralize }}</span>
+                                    <span class="phase-open-link" aria-hidden="true">Open phase &rarr;</span>
+                                </div>
+                            </article>
+                        {% endfor %}
+                    </div>
+                    <button type="button" class="phase-board-scroll-btn" data-phase-scroll-next aria-label="Scroll phases right" hidden>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polyline points="9 18 15 12 9 6"></polyline>
+                        </svg>
+                    </button>
                 </div>
             {% else %}
                 <div class="panel empty-state">

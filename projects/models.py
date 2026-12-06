@@ -86,6 +86,110 @@ class TemplatePhase(models.Model):
         return f"{self.template.name} - {self.sequence_order}. {self.name}"
 
 
+class TemplateMilestone(models.Model):
+    template_milestone_id = models.BigAutoField(primary_key=True)
+    template_phase = models.ForeignKey(
+        TemplatePhase,
+        on_delete=models.CASCADE,
+        related_name="milestones",
+    )
+    name = models.CharField(max_length=150)
+    description = models.TextField(blank=True)
+    sequence_order = models.PositiveIntegerField()
+
+    class Meta:
+        ordering = ["sequence_order", "template_milestone_id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=GreaterThan(Trim("name"), Value("")),
+                name="template_milestone_name_not_blank",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(sequence_order__gte=1),
+                name="template_milestone_sequence_order_gte_1",
+            ),
+            models.UniqueConstraint(
+                fields=["template_phase", "sequence_order"],
+                name="unique_template_milestone_order",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.name and not self.name.strip():
+            raise ValidationError({"name": "Template milestone name cannot be blank."})
+        if self.sequence_order is not None and self.sequence_order < 1:
+            raise ValidationError(
+                {"sequence_order": "Sequence order must be at least 1."}
+            )
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.template_phase} - {self.sequence_order}. {self.name}"
+
+
+class TemplateTask(models.Model):
+    class Priority(models.TextChoices):
+        LOW = "LOW", "Low"
+        MEDIUM = "MEDIUM", "Medium"
+        HIGH = "HIGH", "High"
+
+    template_task_id = models.BigAutoField(primary_key=True)
+    template_milestone = models.ForeignKey(
+        TemplateMilestone,
+        on_delete=models.CASCADE,
+        related_name="tasks",
+    )
+    title = models.CharField(max_length=150)
+    description = models.TextField(blank=True)
+    priority = models.CharField(
+        max_length=10,
+        choices=Priority.choices,
+        default=Priority.MEDIUM,
+    )
+    sequence_order = models.PositiveIntegerField()
+
+    class Meta:
+        ordering = ["sequence_order", "template_task_id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=GreaterThan(Trim("title"), Value("")),
+                name="template_task_title_not_blank",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(priority__in=["LOW", "MEDIUM", "HIGH"]),
+                name="template_task_priority_valid",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(sequence_order__gte=1),
+                name="template_task_sequence_order_gte_1",
+            ),
+            models.UniqueConstraint(
+                fields=["template_milestone", "sequence_order"],
+                name="unique_template_task_order",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.title and not self.title.strip():
+            raise ValidationError({"title": "Template task title cannot be blank."})
+        if self.sequence_order is not None and self.sequence_order < 1:
+            raise ValidationError(
+                {"sequence_order": "Sequence order must be at least 1."}
+            )
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.template_milestone.name} - {self.title}"
+
+
 class Project(models.Model):
     project_id = models.BigAutoField(primary_key=True)
     owner = models.ForeignKey(
@@ -443,3 +547,83 @@ class TaskAssignment(models.Model):
 
     def __str__(self):
         return f"{self.task.title} -> {self.project_member.user}"
+
+
+class Notification(models.Model):
+    class Category(models.TextChoices):
+        TASK_ASSIGNED = "TASK_ASSIGNED", "Task assigned"
+        TASK_COMPLETED = "TASK_COMPLETED", "Task completed"
+        TASK_STATUS_UPDATED = "TASK_STATUS_UPDATED", "Task status updated"
+        INVITATION_ACCEPTED = "INVITATION_ACCEPTED", "Invitation accepted"
+        INVITATION_DECLINED = "INVITATION_DECLINED", "Invitation declined"
+        MEMBER_REMOVED = "MEMBER_REMOVED", "Removed from project"
+
+    notification_id = models.BigAutoField(primary_key=True)
+    recipient = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="notifications",
+    )
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="triggered_notifications",
+    )
+    project = models.ForeignKey(
+        Project,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="notifications",
+    )
+    category = models.CharField(
+        max_length=25,
+        choices=Category.choices,
+    )
+    message = models.CharField(max_length=255)
+    target_url = models.CharField(max_length=255, blank=True)
+    is_read = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    read_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-notification_id"]
+        indexes = [
+            models.Index(
+                fields=["recipient", "is_read", "-created_at"],
+                name="notif_recipient_read_idx",
+            ),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=GreaterThan(Trim("message"), Value("")),
+                name="notification_message_not_blank",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    category__in=[
+                        "TASK_ASSIGNED",
+                        "TASK_COMPLETED",
+                        "TASK_STATUS_UPDATED",
+                        "INVITATION_ACCEPTED",
+                        "INVITATION_DECLINED",
+                        "MEMBER_REMOVED",
+                    ]
+                ),
+                name="notification_category_valid",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.message and not self.message.strip():
+            raise ValidationError({"message": "Notification message cannot be blank."})
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.recipient} - {self.get_category_display()}"

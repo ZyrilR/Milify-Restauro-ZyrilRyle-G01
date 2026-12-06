@@ -2,6 +2,7 @@ from django.contrib import admin
 
 from .models import (
     Milestone,
+    Notification,
     Project,
     ProjectInvitation,
     ProjectMember,
@@ -9,7 +10,9 @@ from .models import (
     ProjectTemplate,
     Task,
     TaskAssignment,
+    TemplateMilestone,
     TemplatePhase,
+    TemplateTask,
 )
 
 
@@ -21,6 +24,16 @@ class ProjectTemplateAdmin(admin.ModelAdmin):
 @admin.register(TemplatePhase)
 class TemplatePhaseAdmin(admin.ModelAdmin):
     list_display = ["template", "sequence_order", "name"]
+
+
+@admin.register(TemplateMilestone)
+class TemplateMilestoneAdmin(admin.ModelAdmin):
+    list_display = ["template_phase", "sequence_order", "name"]
+
+
+@admin.register(TemplateTask)
+class TemplateTaskAdmin(admin.ModelAdmin):
+    list_display = ["template_milestone", "sequence_order", "title", "priority"]
 
 
 @admin.register(Project)
@@ -56,3 +69,9 @@ class TaskAdmin(admin.ModelAdmin):
 @admin.register(TaskAssignment)
 class TaskAssignmentAdmin(admin.ModelAdmin):
     list_display = ["task", "project_member", "assigned_at"]
+
+
+@admin.register(Notification)
+class NotificationAdmin(admin.ModelAdmin):
+    list_display = ["recipient", "category", "project", "is_read", "created_at"]
+    list_filter = ["category", "is_read"]

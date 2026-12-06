@@ -81,50 +81,126 @@
             <div class="section-header">
                 <h2 id="projects-title">Your projects</h2>
             </div>
-            <form class="search-bar" method="get" action="{% url 'owner_dashboard' %}">
-                <input type="search" name="q" value="{{ project_query }}" placeholder="Search projects by name..." aria-label="Search projects by name">
-                <button class="submit button-small" type="submit">Search</button>
-                {% if project_query %}
-                    <a class="button-link button-secondary button-small" href="{% url 'owner_dashboard' %}">Clear</a>
-                {% endif %}
-            </form>
+            <div class="projects-toolbar">
+                <form class="projects-search-box" method="get" action="{% url 'owner_dashboard' %}">
+                    {% if status_filter != 'all' %}
+                        <input type="hidden" name="status" value="{{ status_filter }}">
+                    {% endif %}
+                    <input type="search" name="q" value="{{ project_query }}" placeholder="Search projects by name..." aria-label="Search projects by name">
+                    <span class="projects-search-icon" aria-hidden="true">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="11" cy="11" r="8"></circle>
+                            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                        </svg>
+                    </span>
+                    {% if project_query %}
+                        <a class="projects-search-clear" href="{% url 'owner_dashboard' %}{% if status_filter != 'all' %}?status={{ status_filter }}{% endif %}" aria-label="Clear search">Clear</a>
+                    {% endif %}
+                    <button class="submit projects-search-btn" type="submit">Search</button>
+                </form>
+                <div class="projects-toolbar-controls">
+                    <nav class="segmented-control" aria-label="Filter projects by status">
+                        <a class="segmented-tab{% if status_filter == 'all' %} is-active{% endif %}" href="{% url 'owner_dashboard' %}{% if project_query %}?q={{ project_query|urlencode }}{% endif %}"{% if status_filter == 'all' %} aria-current="true"{% endif %}>All</a>
+                        <a class="segmented-tab{% if status_filter == 'in_progress' %} is-active{% endif %}" href="{% url 'owner_dashboard' %}?status=in_progress{% if project_query %}&amp;q={{ project_query|urlencode }}{% endif %}"{% if status_filter == 'in_progress' %} aria-current="true"{% endif %}>In Progress</a>
+                        <a class="segmented-tab{% if status_filter == 'completed' %} is-active{% endif %}" href="{% url 'owner_dashboard' %}?status=completed{% if project_query %}&amp;q={{ project_query|urlencode }}{% endif %}"{% if status_filter == 'completed' %} aria-current="true"{% endif %}>Completed</a>
+                    </nav>
+                    <div class="view-toggle" role="group" aria-label="Project layout">
+                        <button type="button" class="view-toggle-btn is-active" data-projects-view="grid" aria-label="Grid view" aria-pressed="true" title="Grid view">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+                                <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+                                <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+                                <rect x="14" y="14" width="7" height="7" rx="1"></rect>
+                            </svg>
+                        </button>
+                        <button type="button" class="view-toggle-btn" data-projects-view="list" aria-label="List view" aria-pressed="false" title="List view">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <line x1="8" y1="6" x2="21" y2="6"></line>
+                                <line x1="8" y1="12" x2="21" y2="12"></line>
+                                <line x1="8" y1="18" x2="21" y2="18"></line>
+                                <line x1="3" y1="6" x2="3.01" y2="6"></line>
+                                <line x1="3" y1="12" x2="3.01" y2="12"></line>
+                                <line x1="3" y1="18" x2="3.01" y2="18"></line>
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+            </div>
             {% if projects %}
-                <ul class="project-cards-grid">
+                <ul class="project-cards-grid" data-projects-grid>
                     {% for project in projects %}
                         <li class="project-card">
-                            <div>
+                            <div class="project-card-body">
                                 <div class="project-card-top">
-                                    <span class="template-pill">{{ project.template.name|default:"Custom" }}</span>
-                                    <a class="icon-btn card-interactive" href="{% url 'project_progress_report' project.pk %}" title="Progress report" aria-label="Progress report for {{ project.name }}">
-                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                            <line x1="18" y1="20" x2="18" y2="10"></line>
-                                            <line x1="12" y1="20" x2="12" y2="4"></line>
-                                            <line x1="6" y1="20" x2="6" y2="14"></line>
-                                        </svg>
-                                    </a>
+                                    <span class="template-pill {{ project.template_variant }}">{{ project.template.name|default:"Custom" }}</span>
+                                    <div class="project-card-actions">
+                                        <a class="card-action-btn card-interactive" href="{% url 'project_progress_report' project.pk %}" title="Progress report" aria-label="Progress report for {{ project.name }}">
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <line x1="18" y1="20" x2="18" y2="10"></line>
+                                                <line x1="12" y1="20" x2="12" y2="4"></line>
+                                                <line x1="6" y1="20" x2="6" y2="14"></line>
+                                            </svg>
+                                        </a>
+                                        <details class="card-overflow-menu card-interactive">
+                                            <summary class="card-action-btn card-action-ghost" aria-label="Project actions for {{ project.name }}" title="More actions">
+                                                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                                    <circle cx="5" cy="12" r="1.75"></circle>
+                                                    <circle cx="12" cy="12" r="1.75"></circle>
+                                                    <circle cx="19" cy="12" r="1.75"></circle>
+                                                </svg>
+                                            </summary>
+                                            <div class="card-overflow-popover">
+                                                <a class="card-overflow-item" href="{% url 'owner_project_detail' project.pk %}">Open project</a>
+                                                <a class="card-overflow-item" href="{% url 'project_progress_report' project.pk %}">Progress report</a>
+                                                <a class="card-overflow-item" href="{% url 'owner_edit_project' project.pk %}">Edit project</a>
+                                            </div>
+                                        </details>
+                                    </div>
                                 </div>
-                                <h3 class="project-card-title"><a class="card-stretched-link" href="{% url 'owner_project_detail' project.pk %}">{{ project.name }}</a></h3>
-                                <p class="project-card-desc">{{ project.description|default:"No project description yet." }}</p>
+                                <div class="project-card-main">
+                                    <h3 class="project-card-title"><a class="card-stretched-link" href="{% url 'owner_project_detail' project.pk %}">{{ project.name }}</a></h3>
+                                    <p class="project-card-desc">{{ project.description|default:"No project description yet." }}</p>
+                                </div>
                             </div>
-                            <div>
-                                <div class="progress-block">
-                                    <p class="project-date wrap-text">
-                                        Tasks: {{ project.progress.completed_tasks }}/{{ project.progress.total_tasks }} ({{ project.progress.task_percent }}%) &middot;
-                                        Milestones: {{ project.progress.completed_milestones }}/{{ project.progress.total_milestones }} ({{ project.progress.milestone_percent }}%)
-                                    </p>
+                            <div class="project-card-bottom">
+                                <div class="project-card-progress">
+                                    <div class="project-progress-row">
+                                        <p class="project-progress-text">
+                                            Tasks: {{ project.progress.completed_tasks }}/{{ project.progress.total_tasks }} ({{ project.progress.task_percent }}%) &middot;
+                                            Milestones: {{ project.progress.completed_milestones }}/{{ project.progress.total_milestones }} ({{ project.progress.milestone_percent }}%)
+                                        </p>
+                                        <span class="project-progress-indicator is-{{ project.progress_state }}" title="{% if project.progress_state == 'completed' %}Completed{% elif project.progress_state == 'in_progress' %}In progress{% else %}Not started{% endif %}" aria-hidden="true">
+                                            {% if project.progress_state == 'completed' %}
+                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                                                    <path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm4.71 7.71-5.5 5.5a1 1 0 0 1-1.42 0l-2.5-2.5a1 1 0 1 1 1.42-1.42l1.79 1.8 4.79-4.8a1 1 0 1 1 1.42 1.42z"></path>
+                                                </svg>
+                                            {% elif project.progress_state == 'in_progress' %}
+                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                                                    <circle cx="12" cy="12" r="9" fill="#d9ece2" stroke="currentColor" stroke-width="1.6"></circle>
+                                                    <path d="M12 3a9 9 0 0 1 9 9h-9z" fill="currentColor"></path>
+                                                </svg>
+                                            {% else %}
+                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                                    <circle cx="12" cy="12" r="9"></circle>
+                                                </svg>
+                                            {% endif %}
+                                        </span>
+                                    </div>
                                     <div class="progress-track" aria-hidden="true"><div class="progress-fill" style="width: {{ project.progress.task_percent }}%;"></div></div>
                                 </div>
-                                <div class="project-card-footer mt-md">
+                                <div class="project-card-footer">
                                     <span class="card-meta-count">
-                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
-                                            <circle cx="9" cy="7" r="4"></circle>
-                                            <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
-                                            <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-                                        </svg>
-                                        {{ project.member_count }} member{{ project.member_count|pluralize }}
+                                        <span class="member-count-icon" aria-hidden="true">
+                                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                                                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+                                                <circle cx="9" cy="7" r="4"></circle>
+                                                <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
+                                                <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                                            </svg>
+                                        </span>
+                                        <span>{{ project.member_count }} member{{ project.member_count|pluralize }}</span>
                                     </span>
-                                    <span>Updated {{ project.updated_at|date:"M j, Y" }}</span>
+                                    <span class="project-card-updated">Updated {{ project.updated_at|date:"M j, Y" }}</span>
                                 </div>
                             </div>
                         </li>
@@ -135,6 +211,11 @@
                     {% if project_query %}
                         <h2>No matching projects</h2>
                         <p>No projects match "{{ project_query }}".</p>
+                        <p class="mt-md"><a class="button-link button-secondary button-small" href="{% url 'owner_dashboard' %}">Show all projects</a></p>
+                    {% elif status_filter != 'all' %}
+                        <h2>No matching projects</h2>
+                        <p>No projects match your current filters.</p>
+                        <p class="mt-md"><a class="button-link button-secondary button-small" href="{% url 'owner_dashboard' %}">Show all projects</a></p>
                     {% else %}
                         <h2>Start a project</h2>
                         <p>Create a project to organize your work and invite members.</p>
@@ -147,7 +228,7 @@
             <div class="modal-header">
                 <div>
                     <h2 id="create-project-modal-title">Create project</h2>
-                    <p class="project-date">Set up a workspace and optionally start from a predefined phase template.</p>
+                    <p class="project-date">Set up a workspace and optionally start from a predefined phase, milestone, and task template.</p>
                 </div>
                 <button type="button" class="icon-btn" data-dialog-close aria-label="Close create project dialog" title="Close">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -183,11 +264,14 @@
                                     <div class="template-option-head">
                                         <input type="radio" name="template" value="{{ template.pk }}">
                                         <strong>{{ template.name }}</strong>
-                                        {% with template_phases=template.phases.all %}
-                                            <span class="template-pill">{{ template_phases|length }} phase{{ template_phases|length|pluralize }}</span>
-                                        {% endwith %}
+                                        <span class="template-pill">{{ template.phase_count }} phase{{ template.phase_count|pluralize }}</span>
                                     </div>
                                     {% if template.description %}<p class="template-option-desc">{{ template.description }}</p>{% endif %}
+                                    {% if template.milestone_count or template.task_count %}
+                                        <p class="template-starter-meta">
+                                            {{ template.milestone_count }} starter milestone{{ template.milestone_count|pluralize }} &middot; {{ template.task_count }} task{{ template.task_count|pluralize }}
+                                        </p>
+                                    {% endif %}
                                     {% with template_phases=template.phases.all %}
                                         {% if template_phases %}
                                             <ol class="template-phase-preview">

@@ -54,7 +54,7 @@ class ProjectCreateForm(ProjectForm):
     class Meta(ProjectForm.Meta):
         fields = ("name", "template", "description")
         help_texts = {
-            "template": "Optional. Selecting a template automatically creates its predefined phases.",
+            "template": "Optional. Selecting a template automatically creates its predefined phases, starter milestones, and tasks.",
         }
 
     def __init__(self, *args, **kwargs):

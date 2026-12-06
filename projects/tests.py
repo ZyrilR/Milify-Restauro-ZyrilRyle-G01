@@ -14,6 +14,7 @@ from django.utils import timezone
 
 from .models import (
     Milestone,
+    Notification,
     Project,
     ProjectInvitation,
     ProjectMember,
@@ -21,7 +22,9 @@ from .models import (
     ProjectTemplate,
     Task,
     TaskAssignment,
+    TemplateMilestone,
     TemplatePhase,
+    TemplateTask,
 )
 
 
@@ -885,6 +888,16 @@ class DeploymentConfigurationTests(TestCase):
         self.assertIsNotNone(application)
         self.assertTrue(callable(application))
 
+    def test_favicon_link_and_route(self):
+        login_response = self.client.get(reverse("login"))
+        self.assertEqual(login_response.status_code, 200)
+        self.assertContains(login_response, 'rel="icon"')
+        self.assertContains(login_response, "milify-favicon.png")
+
+        favicon_response = self.client.get("/favicon.ico")
+        self.assertEqual(favicon_response.status_code, 301)
+        self.assertIn("milify-favicon.png", favicon_response["Location"])
+
 
 class ProjectPhaseModelTests(TestCase):
     def setUp(self):
@@ -1349,6 +1362,14 @@ class ProjectTemplateModelTests(TestCase):
             self.assertEqual(template.phases.count(), 5)
             orders = list(template.phases.values_list("sequence_order", flat=True))
             self.assertEqual(orders, [1, 2, 3, 4, 5])
+            milestones = TemplateMilestone.objects.filter(template_phase__template=template)
+            tasks = TemplateTask.objects.filter(template_milestone__template_phase__template=template)
+            self.assertEqual(milestones.count(), 6)
+            self.assertEqual(tasks.count(), 15)
+            for phase in template.phases.all():
+                self.assertGreaterEqual(phase.milestones.count(), 1)
+                for tm in phase.milestones.all():
+                    self.assertGreaterEqual(tm.tasks.count(), 2)
 
     def test_template_name_must_be_unique_and_non_blank(self):
         with self.assertRaises(ValidationError):
@@ -1422,6 +1443,83 @@ class ProjectTemplateModelTests(TestCase):
         self.assertFalse(TemplatePhase.objects.filter(pk=template_phase.pk).exists())
         self.assertTrue(ProjectPhase.objects.filter(pk=project_phase.pk).exists())
 
+    def test_template_milestone_and_task_rules_are_enforced(self):
+        template = ProjectTemplate.objects.create(name="CLI Tool")
+        t_phase = TemplatePhase.objects.create(
+            template=template,
+            name="Design",
+            sequence_order=1,
+        )
+
+        with self.assertRaises(ValidationError):
+            TemplateMilestone.objects.create(
+                template_phase=t_phase,
+                name="   ",
+                sequence_order=1,
+            )
+
+        with self.assertRaises(ValidationError):
+            TemplateMilestone.objects.create(
+                template_phase=t_phase,
+                name="Zero Milestone",
+                sequence_order=0,
+            )
+
+        t_milestone = TemplateMilestone.objects.create(
+            template_phase=t_phase,
+            name="Command Spec",
+            sequence_order=1,
+        )
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                TemplateMilestone.objects.bulk_create(
+                    [
+                        TemplateMilestone(
+                            template_phase=t_phase,
+                            name="Duplicate Order",
+                            sequence_order=1,
+                        )
+                    ]
+                )
+
+        with self.assertRaises(ValidationError):
+            TemplateTask.objects.create(
+                template_milestone=t_milestone,
+                title="   ",
+                sequence_order=1,
+            )
+
+        with self.assertRaises(ValidationError):
+            TemplateTask.objects.create(
+                template_milestone=t_milestone,
+                title="Invalid Priority",
+                priority="URGENT",
+                sequence_order=1,
+            )
+
+        t_task = TemplateTask.objects.create(
+            template_milestone=t_milestone,
+            title="Write parser tests",
+            priority=TemplateTask.Priority.HIGH,
+            sequence_order=1,
+        )
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                TemplateTask.objects.bulk_create(
+                    [
+                        TemplateTask(
+                            template_milestone=t_milestone,
+                            title="Duplicate Task Order",
+                            priority=TemplateTask.Priority.LOW,
+                            sequence_order=1,
+                        )
+                    ]
+                )
+
+        t_phase.delete()
+        self.assertFalse(TemplateMilestone.objects.filter(pk=t_milestone.pk).exists())
+        self.assertFalse(TemplateTask.objects.filter(pk=t_task.pk).exists())
+
 
 class ProjectTemplateViewTests(TestCase):
     def setUp(self):
@@ -1462,6 +1560,29 @@ class ProjectTemplateViewTests(TestCase):
         )
         self.assertEqual(project.template, template)
         self.assertEqual(project.phases.count(), 5)
+        self.assertEqual(Milestone.objects.filter(phase__project=project).count(), 6)
+        self.assertEqual(Task.objects.filter(milestone__phase__project=project).count(), 15)
+        self.assertFalse(
+            Milestone.objects.filter(phase__project=project)
+            .exclude(status=Milestone.Status.NOT_STARTED)
+            .exists()
+        )
+        self.assertFalse(
+            Task.objects.filter(milestone__phase__project=project)
+            .exclude(status=Task.Status.TO_DO)
+            .exists()
+        )
+        self.assertFalse(
+            Milestone.objects.filter(phase__project=project, due_date__isnull=False).exists()
+        )
+        self.assertFalse(
+            Task.objects.filter(milestone__phase__project=project, deadline__isnull=False).exists()
+        )
+        first_task = Task.objects.get(
+            milestone__phase__project=project,
+            title="Define user roles and permissions",
+        )
+        self.assertEqual(first_task.priority, Task.Priority.HIGH)
         self.assertContains(response, "Web Application")
         self.assertContains(response, "1. Planning &amp; Requirements")
         self.assertContains(response, "5. Deployment")
@@ -1494,7 +1615,22 @@ class ProjectTemplateViewTests(TestCase):
         )
         self.assertIsNone(project.template)
         self.assertEqual(project.phases.count(), 0)
+        self.assertEqual(Milestone.objects.filter(phase__project=project).count(), 0)
+        self.assertEqual(Task.objects.filter(milestone__phase__project=project).count(), 0)
         self.assertContains(response, "None (Custom)")
+
+    def test_template_picker_displays_starter_milestone_and_task_counts(self):
+        self.client.force_login(self.owner)
+
+        dashboard_response = self.client.get(reverse("owner_dashboard"))
+        self.assertEqual(dashboard_response.status_code, 200)
+        self.assertContains(dashboard_response, "6 starter milestones")
+        self.assertContains(dashboard_response, "15 tasks")
+
+        create_get_response = self.client.get(reverse("owner_create_project"))
+        self.assertEqual(create_get_response.status_code, 200)
+        self.assertContains(create_get_response, "6 starter milestones")
+        self.assertContains(create_get_response, "15 tasks")
 
     def test_editing_project_keeps_template_and_does_not_overwrite_phases(self):
         template = ProjectTemplate.objects.get(name="API / Backend Service")
@@ -2517,8 +2653,8 @@ class SDDComplianceAndLifecycleTests(TestCase):
         self.assertEqual(member_report.status_code, 200)
         summary = member_report.context["report"]["summary"]
         self.assertEqual(summary["completed_tasks"], 1)
-        self.assertEqual(summary["total_tasks"], 1)
-        self.assertEqual(summary["task_percent"], 100)
+        self.assertEqual(summary["total_tasks"], 16)
+        self.assertEqual(summary["task_percent"], 6)
         self.assertEqual(member_report.context["report"]["upcoming_tasks"], [])
 
         # 8. Log in as Owner, complete milestone, verify report, then delete project (BR-18)
@@ -2537,8 +2673,10 @@ class SDDComplianceAndLifecycleTests(TestCase):
             reverse("project_progress_report", args=[project.pk])
         )
         owner_summary = owner_report.context["report"]["summary"]
-        self.assertEqual(owner_summary["milestone_percent"], 100)
-        self.assertEqual(owner_summary["task_percent"], 100)
+        self.assertEqual(owner_summary["total_milestones"], 7)
+        self.assertEqual(owner_summary["completed_milestones"], 1)
+        self.assertEqual(owner_summary["milestone_percent"], 14)
+        self.assertEqual(owner_summary["task_percent"], 6)
 
         project_id = project.pk
         delete_resp = self.client.post(reverse("owner_delete_project", args=[project_id]))
@@ -2749,3 +2887,276 @@ class PhaseBoardAndReorderTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, "Draft plan")
         self.assertContains(resp, f"@{self.outsider.username}")
+
+
+class NotificationAndInboxTests(TestCase):
+    def setUp(self):
+        self.password = "MilifySafePass!42"
+        self.owner = User.objects.create_user(
+            username="notif-owner",
+            email="notif-owner@example.com",
+            full_name="Notif Owner",
+            password=self.password,
+            role=User.Role.OWNER,
+        )
+        self.member = User.objects.create_user(
+            username="notif-member",
+            email="notif-member@example.com",
+            full_name="Notif Member",
+            password=self.password,
+            role=User.Role.MEMBER,
+        )
+        self.other_member = User.objects.create_user(
+            username="notif-member2",
+            email="notif-member2@example.com",
+            full_name="Second Member",
+            password=self.password,
+            role=User.Role.MEMBER,
+        )
+        self.project = Project.objects.create(owner=self.owner, name="Inbox Tracker")
+        self.membership = ProjectMember.objects.create(
+            project=self.project, user=self.member
+        )
+        self.other_membership = ProjectMember.objects.create(
+            project=self.project, user=self.other_member
+        )
+        self.phase = ProjectPhase.objects.create(
+            project=self.project, name="Build", sequence_order=1
+        )
+        self.milestone = Milestone.objects.create(
+            phase=self.phase, name="Beta", status=Milestone.Status.IN_PROGRESS
+        )
+
+    def test_notification_validation_and_cascade(self):
+        with self.assertRaises(ValidationError):
+            Notification.objects.create(
+                recipient=self.member,
+                actor=self.owner,
+                project=self.project,
+                category=Notification.Category.TASK_ASSIGNED,
+                message="   ",
+            )
+
+        with self.assertRaises(ValidationError):
+            Notification.objects.create(
+                recipient=self.member,
+                actor=self.owner,
+                project=self.project,
+                category="INVALID_CATEGORY",
+                message="Should fail",
+            )
+
+        notif = Notification.objects.create(
+            recipient=self.member,
+            actor=self.owner,
+            project=self.project,
+            category=Notification.Category.TASK_ASSIGNED,
+            message="Project-scoped notification",
+        )
+        self.project.delete()
+        self.assertFalse(Notification.objects.filter(pk=notif.pk).exists())
+
+    def test_task_create_and_edit_notify_only_newly_assigned_members(self):
+        self.client.force_login(self.owner)
+        self.client.post(
+            reverse("owner_create_task", args=[self.project.pk, self.milestone.pk]),
+            {
+                "title": "Implement OAuth",
+                "priority": Task.Priority.HIGH,
+                "status": Task.Status.TO_DO,
+                "description": "",
+                "assignees": [str(self.membership.pk)],
+            },
+        )
+        task = Task.objects.get(milestone=self.milestone, title="Implement OAuth")
+        self.assertEqual(
+            Notification.objects.filter(
+                recipient=self.member,
+                category=Notification.Category.TASK_ASSIGNED,
+                is_read=False,
+            ).count(),
+            1,
+        )
+        self.assertEqual(Notification.objects.filter(recipient=self.other_member).count(), 0)
+
+        self.client.force_login(self.member)
+        member_dash = self.client.get(reverse("member_dashboard"))
+        self.assertContains(member_dash, '<span class="sidebar-inbox-badge">1</span>')
+
+        self.client.force_login(self.owner)
+        self.client.post(
+            reverse("owner_edit_task", args=[self.project.pk, task.pk]),
+            {
+                "title": "Implement OAuth",
+                "priority": Task.Priority.HIGH,
+                "status": Task.Status.TO_DO,
+                "description": "Updated",
+                "assignees": [str(self.membership.pk), str(self.other_membership.pk)],
+            },
+        )
+        self.assertEqual(Notification.objects.filter(recipient=self.member).count(), 1)
+        self.assertEqual(
+            Notification.objects.filter(
+                recipient=self.other_member,
+                category=Notification.Category.TASK_ASSIGNED,
+            ).count(),
+            1,
+        )
+
+    def test_member_status_update_notifies_owner_only_when_status_changes(self):
+        task = Task.objects.create(
+            milestone=self.milestone,
+            title="Write deployment guide",
+            status=Task.Status.TO_DO,
+        )
+        TaskAssignment.objects.create(task=task, project_member=self.membership)
+        status_url = reverse("member_update_task_status", args=[task.pk])
+
+        self.client.force_login(self.member)
+        self.client.post(status_url, {"status": Task.Status.IN_PROGRESS})
+        self.assertEqual(
+            Notification.objects.filter(
+                recipient=self.owner,
+                category=Notification.Category.TASK_STATUS_UPDATED,
+            ).count(),
+            1,
+        )
+
+        # Submitting same status creates no duplicate notification
+        self.client.post(status_url, {"status": Task.Status.IN_PROGRESS})
+        self.assertEqual(
+            Notification.objects.filter(
+                recipient=self.owner,
+                category=Notification.Category.TASK_STATUS_UPDATED,
+            ).count(),
+            1,
+        )
+
+        self.client.post(status_url, {"status": Task.Status.COMPLETED})
+        self.assertEqual(
+            Notification.objects.filter(
+                recipient=self.owner,
+                category=Notification.Category.TASK_COMPLETED,
+            ).count(),
+            1,
+        )
+
+    def test_invitation_responses_and_member_removal_create_notifications(self):
+        outsider = User.objects.create_user(
+            username="notif-outsider",
+            email="notif-outsider@example.com",
+            full_name="Outsider Member",
+            password=self.password,
+            role=User.Role.MEMBER,
+        )
+        accept_invite = ProjectInvitation.objects.create(
+            project=self.project,
+            invited_by=self.owner,
+            invitee=outsider,
+        )
+
+        self.client.force_login(outsider)
+        self.client.post(
+            reverse("respond_to_invitation", args=[accept_invite.pk, "accept"])
+        )
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.owner,
+                category=Notification.Category.INVITATION_ACCEPTED,
+            ).exists()
+        )
+
+        second_project = Project.objects.create(owner=self.owner, name="Decline Test")
+        decline_invite = ProjectInvitation.objects.create(
+            project=second_project,
+            invited_by=self.owner,
+            invitee=outsider,
+        )
+        self.client.post(
+            reverse("respond_to_invitation", args=[decline_invite.pk, "decline"])
+        )
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.owner,
+                category=Notification.Category.INVITATION_DECLINED,
+            ).exists()
+        )
+
+        self.client.force_login(self.owner)
+        self.client.post(
+            reverse("owner_remove_member", args=[self.project.pk, self.membership.pk])
+        )
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.member,
+                category=Notification.Category.MEMBER_REMOVED,
+            ).exists()
+        )
+
+    def test_mark_read_actions_enforced_per_recipient(self):
+        n1 = Notification.objects.create(
+            recipient=self.owner,
+            actor=self.member,
+            project=self.project,
+            category=Notification.Category.TASK_COMPLETED,
+            message="Notification one",
+        )
+        n2 = Notification.objects.create(
+            recipient=self.owner,
+            actor=self.member,
+            project=self.project,
+            category=Notification.Category.INVITATION_ACCEPTED,
+            message="Notification two",
+        )
+        other_notif = Notification.objects.create(
+            recipient=self.member,
+            actor=self.owner,
+            project=self.project,
+            category=Notification.Category.TASK_ASSIGNED,
+            message="Member notification",
+        )
+
+        self.client.force_login(self.owner)
+        owner_inbox_resp = self.client.get(reverse("owner_inbox"))
+        self.assertContains(owner_inbox_resp, '<span class="sidebar-inbox-badge">2</span>')
+        self.assertContains(owner_inbox_resp, "Notification one")
+        self.assertContains(owner_inbox_resp, "Mark all as read")
+
+        # GET rejected on POST-only actions
+        self.assertEqual(
+            self.client.get(reverse("mark_notification_read", args=[n1.pk])).status_code,
+            405,
+        )
+        self.assertEqual(
+            self.client.get(reverse("mark_all_notifications_read")).status_code,
+            405,
+        )
+
+        # Cross-user mark-read returns 404
+        self.assertEqual(
+            self.client.post(
+                reverse("mark_notification_read", args=[other_notif.pk])
+            ).status_code,
+            404,
+        )
+
+        # Single mark-read reduces badge from 2 -> 1
+        mark_one = self.client.post(reverse("mark_notification_read", args=[n1.pk]))
+        self.assertRedirects(mark_one, reverse("owner_inbox"), fetch_redirect_response=False)
+        n1.refresh_from_db()
+        self.assertTrue(n1.is_read)
+        self.assertIsNotNone(n1.read_at)
+
+        inbox_after_one = self.client.get(reverse("owner_inbox"))
+        self.assertContains(inbox_after_one, '<span class="sidebar-inbox-badge">1</span>')
+
+        # Mark all read leaves 0 unread for owner without touching member's notification
+        mark_all = self.client.post(reverse("mark_all_notifications_read"))
+        self.assertRedirects(mark_all, reverse("owner_inbox"), fetch_redirect_response=False)
+        n2.refresh_from_db()
+        other_notif.refresh_from_db()
+        self.assertTrue(n2.is_read)
+        self.assertFalse(other_notif.is_read)
+
+        inbox_after_all = self.client.get(reverse("owner_inbox"))
+        self.assertNotContains(inbox_after_all, "sidebar-inbox-badge")
