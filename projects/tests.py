@@ -885,6 +885,16 @@ class DeploymentConfigurationTests(TestCase):
         self.assertIsNotNone(application)
         self.assertTrue(callable(application))
 
+    def test_favicon_link_and_route(self):
+        login_response = self.client.get(reverse("login"))
+        self.assertEqual(login_response.status_code, 200)
+        self.assertContains(login_response, 'rel="icon"')
+        self.assertContains(login_response, "milify-logo.png")
+
+        favicon_response = self.client.get("/favicon.ico")
+        self.assertEqual(favicon_response.status_code, 301)
+        self.assertIn("milify-logo.png", favicon_response["Location"])
+
 
 class ProjectPhaseModelTests(TestCase):
     def setUp(self):
