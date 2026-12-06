@@ -167,6 +167,7 @@
             var openBtn = document.querySelector("[data-sidebar-open]");
             var closeButtons = document.querySelectorAll("[data-sidebar-close]");
             var collapseBtn = document.querySelector("[data-sidebar-collapse]");
+            var brandLink = sidebar.querySelector(".sidebar-header .brand");
             var backdrop = document.querySelector(".sidebar-backdrop");
             var collapsedKey = "milify.sidebarCollapsed";
 
@@ -181,14 +182,17 @@
             }
 
             function syncCollapseLabel() {
-                if (!collapseBtn) {
-                    return;
-                }
                 var collapsed = shell.classList.contains("is-sidebar-collapsed");
                 var label = collapsed ? "Expand sidebar" : "Collapse sidebar";
-                collapseBtn.setAttribute("aria-label", label);
-                collapseBtn.setAttribute("title", label);
-                collapseBtn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+                if (collapseBtn) {
+                    collapseBtn.setAttribute("aria-label", label);
+                    collapseBtn.setAttribute("title", label);
+                    collapseBtn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+                }
+                if (brandLink) {
+                    brandLink.setAttribute("title", collapsed ? "Expand sidebar" : "Milify");
+                    brandLink.setAttribute("aria-label", collapsed ? "Expand sidebar" : "Milify home");
+                }
             }
 
             function setCollapsed(collapsed) {
@@ -204,6 +208,15 @@
             if (collapseBtn) {
                 collapseBtn.addEventListener("click", function () {
                     setCollapsed(!shell.classList.contains("is-sidebar-collapsed"));
+                });
+            }
+
+            if (brandLink) {
+                brandLink.addEventListener("click", function (event) {
+                    if (shell.classList.contains("is-sidebar-collapsed") && window.innerWidth > 900) {
+                        event.preventDefault();
+                        setCollapsed(false);
+                    }
                 });
             }
 
@@ -259,6 +272,119 @@
                 toggleBtn.setAttribute("aria-expanded", willShow ? "true" : "false");
             });
         });
+
+        (function () {
+            var grid = document.querySelector("[data-projects-grid]");
+            var viewButtons = document.querySelectorAll("[data-projects-view]");
+            if (grid && viewButtons.length) {
+                var viewKey = "milify.projectsView";
+                function applyProjectsView(mode) {
+                    var normalized = mode === "list" ? "list" : "grid";
+                    grid.classList.toggle("is-list-view", normalized === "list");
+                    viewButtons.forEach(function (btn) {
+                        var active = btn.getAttribute("data-projects-view") === normalized;
+                        btn.classList.toggle("is-active", active);
+                        btn.setAttribute("aria-pressed", active ? "true" : "false");
+                    });
+                }
+                try {
+                    applyProjectsView(window.localStorage.getItem(viewKey) || "grid");
+                } catch (err) {
+                    applyProjectsView("grid");
+                }
+                viewButtons.forEach(function (btn) {
+                    btn.addEventListener("click", function () {
+                        var mode = btn.getAttribute("data-projects-view");
+                        applyProjectsView(mode);
+                        try {
+                            window.localStorage.setItem(viewKey, mode);
+                        } catch (err) {}
+                    });
+                });
+            }
+
+            var overflowMenus = document.querySelectorAll("details.card-overflow-menu");
+            if (overflowMenus.length) {
+                overflowMenus.forEach(function (menu) {
+                    menu.addEventListener("toggle", function () {
+                        if (menu.open) {
+                            overflowMenus.forEach(function (other) {
+                                if (other !== menu) {
+                                    other.open = false;
+                                }
+                            });
+                        }
+                    });
+                });
+                document.addEventListener("click", function (event) {
+                    overflowMenus.forEach(function (menu) {
+                        if (menu.open && !menu.contains(event.target)) {
+                            menu.open = false;
+                        }
+                    });
+                });
+                document.addEventListener("keydown", function (event) {
+                    if (event.key === "Escape") {
+                        overflowMenus.forEach(function (menu) {
+                            menu.open = false;
+                        });
+                    }
+                });
+            }
+
+            var phasesBoard = document.querySelector("[data-phases-board]");
+            var phasesViewBtns = document.querySelectorAll("[data-phases-view]");
+            var phaseScrollNextBtn = document.querySelector("[data-phase-scroll-next]");
+
+            function syncPhaseScrollBtn() {
+                if (!phasesBoard || !phaseScrollNextBtn) {
+                    return;
+                }
+                if (phasesBoard.classList.contains("is-list-view")) {
+                    phaseScrollNextBtn.hidden = true;
+                    return;
+                }
+                var maxScroll = phasesBoard.scrollWidth - phasesBoard.clientWidth;
+                phaseScrollNextBtn.hidden = maxScroll <= 8 || phasesBoard.scrollLeft >= maxScroll - 8;
+            }
+
+            if (phasesBoard && phasesViewBtns.length) {
+                var phasesViewKey = "milify.phasesView";
+                function applyPhasesView(mode) {
+                    var normalized = mode === "list" ? "list" : "board";
+                    phasesBoard.classList.toggle("is-list-view", normalized === "list");
+                    phasesViewBtns.forEach(function (btn) {
+                        var active = btn.getAttribute("data-phases-view") === normalized;
+                        btn.classList.toggle("is-active", active);
+                        btn.setAttribute("aria-pressed", active ? "true" : "false");
+                    });
+                    syncPhaseScrollBtn();
+                }
+                try {
+                    applyPhasesView(window.localStorage.getItem(phasesViewKey) || "board");
+                } catch (err) {
+                    applyPhasesView("board");
+                }
+                phasesViewBtns.forEach(function (btn) {
+                    btn.addEventListener("click", function () {
+                        var mode = btn.getAttribute("data-phases-view");
+                        applyPhasesView(mode);
+                        try {
+                            window.localStorage.setItem(phasesViewKey, mode);
+                        } catch (err) {}
+                    });
+                });
+            }
+
+            if (phasesBoard && phaseScrollNextBtn) {
+                syncPhaseScrollBtn();
+                phasesBoard.addEventListener("scroll", syncPhaseScrollBtn);
+                window.addEventListener("resize", syncPhaseScrollBtn);
+                phaseScrollNextBtn.addEventListener("click", function () {
+                    phasesBoard.scrollBy({ left: 336, behavior: "smooth" });
+                });
+            }
+        })();
 
         document.querySelectorAll("[data-dialog-open]").forEach(function (trigger) {
             trigger.addEventListener("click", function () {

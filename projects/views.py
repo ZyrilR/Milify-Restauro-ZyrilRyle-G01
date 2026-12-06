@@ -203,13 +203,30 @@ def _filter_project_tasks(request, project):
     return filter_form, filtered_tasks, has_active_filters
 
 
+def _attach_phase_task_counts(phases):
+    phases_list = list(phases)
+    for phase in phases_list:
+        total = 0
+        completed = 0
+        for milestone in phase.milestones.all():
+            for task in milestone.tasks.all():
+                total += 1
+                if task.status == Task.Status.COMPLETED:
+                    completed += 1
+        phase.total_tasks_count = total
+        phase.completed_tasks_count = completed
+    return phases_list
+
+
 @login_required
 def owner_project_detail(request, pk):
     project = _owned_project(request, pk)
     if project is None:
         return redirect("dashboard")
-    phases = project.phases.prefetch_related(
-        "milestones__tasks__assignments__project_member__user"
+    phases = _attach_phase_task_counts(
+        project.phases.prefetch_related(
+            "milestones__tasks__assignments__project_member__user"
+        )
     )
     memberships = project.memberships.select_related("user").order_by("joined_at")
     pending_invitations = project.invitations.filter(
@@ -830,8 +847,10 @@ def member_project_detail(request, pk):
         user=request.user,
     )
     project = membership.project
-    phases = project.phases.prefetch_related(
-        "milestones__tasks__assignments__project_member__user"
+    phases = _attach_phase_task_counts(
+        project.phases.prefetch_related(
+            "milestones__tasks__assignments__project_member__user"
+        )
     )
     memberships = project.memberships.select_related("user").order_by("joined_at")
     assigned_task_ids = set(
