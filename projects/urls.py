@@ -5,6 +5,16 @@ from . import views
 
 urlpatterns = [
     path("owner/inbox/", views.owner_inbox, name="owner_inbox"),
+    path(
+        "notifications/<int:pk>/read/",
+        views.mark_notification_read,
+        name="mark_notification_read",
+    ),
+    path(
+        "notifications/read-all/",
+        views.mark_all_notifications_read,
+        name="mark_all_notifications_read",
+    ),
     path("owner/create-project/", views.owner_create_project, name="owner_create_project"),
     path("owner/projects/<int:pk>/", views.owner_project_detail, name="owner_project_detail"),
     path("owner/projects/<int:pk>/edit/", views.owner_edit_project, name="owner_edit_project"),

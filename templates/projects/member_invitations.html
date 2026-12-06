@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Pending invitations | Milify{% endblock %}
+{% block title %}Inbox | Milify{% endblock %}
 
 {% block page_back %}
     <a class="back-link" href="{% url 'member_dashboard' %}">
@@ -15,8 +15,8 @@
     <main class="workspace">
         <div class="page-header">
             <div>
-                <h1 id="pending-invitations-title">Pending invitations</h1>
-                <p class="intro">Review invitations sent to your Milify account or join with an invite code.</p>
+                <h1 id="pending-invitations-title">Inbox</h1>
+                <p class="intro">Review project invitations, notifications, or join with an invite code.</p>
             </div>
             <div class="page-header-actions">
                 <a class="button-link" href="{% url 'member_join_project' %}">Join project</a>
@@ -26,7 +26,7 @@
             <p class="message{% if 'error' in message.tags %} error{% endif %}" role="{% if 'error' in message.tags %}alert{% else %}status{% endif %}">{{ message }}</p>
         {% endfor %}
         <section class="panel" aria-labelledby="invitation-list-title">
-            <h2 class="panel-heading" id="invitation-list-title">Invitations</h2>
+            <h2 class="panel-heading" id="invitation-list-title">Pending invitations</h2>
             {% if pending_invitations %}
                 <ul class="project-list">
                     {% for invitation in pending_invitations %}
@@ -51,6 +51,53 @@
             {% else %}
                 <div class="empty-state">
                     <p>You do not have any pending invitations.</p>
+                </div>
+            {% endif %}
+        </section>
+        <section class="panel" aria-labelledby="member-notifications-title">
+            <div class="notification-panel-head">
+                <div class="inline-actions">
+                    <h2 class="panel-heading" id="member-notifications-title">Notifications</h2>
+                    {% if unread_notifications_count %}
+                        <span class="template-pill">{{ unread_notifications_count }} unread</span>
+                    {% endif %}
+                </div>
+                {% if unread_notifications_count %}
+                    <form method="post" action="{% url 'mark_all_notifications_read' %}">
+                        {% csrf_token %}
+                        <button class="button-link button-secondary button-small" type="submit">Mark all as read</button>
+                    </form>
+                {% endif %}
+            </div>
+            {% if notifications %}
+                <ul class="notification-list">
+                    {% for notification in notifications %}
+                        <li class="notification-item{% if not notification.is_read %} is-unread{% endif %}">
+                            <div class="notification-body">
+                                <div class="notification-title-row">
+                                    {% if not notification.is_read %}<span class="notification-dot" aria-label="Unread"></span>{% endif %}
+                                    <span class="template-pill">{{ notification.get_category_display }}</span>
+                                    <span class="notification-meta">{{ notification.created_at|date:"M j, Y · g:i A" }}</span>
+                                </div>
+                                <p class="notification-message wrap-text">{{ notification.message }}</p>
+                            </div>
+                            <div class="inline-actions">
+                                {% if notification.target_url %}
+                                    <a class="button-link button-secondary button-small" href="{{ notification.target_url }}">Open</a>
+                                {% endif %}
+                                {% if not notification.is_read %}
+                                    <form method="post" action="{% url 'mark_notification_read' notification.pk %}">
+                                        {% csrf_token %}
+                                        <button class="submit button-small" type="submit">Mark read</button>
+                                    </form>
+                                {% endif %}
+                            </div>
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <div class="empty-state">
+                    <p>You're all caught up.</p>
                 </div>
             {% endif %}
         </section>

@@ -11,6 +11,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Count
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
@@ -27,6 +28,7 @@ from .forms import (
 )
 from .models import (
     Milestone,
+    Notification,
     Project,
     ProjectInvitation,
     ProjectMember,
@@ -51,6 +53,27 @@ def _record_failed_invite_code_attempt(user_id):
     attempts = cache.get(key, 0) + 1
     cache.set(key, attempts, timeout=INVITE_CODE_LOCKOUT_SECONDS)
     return attempts
+
+
+def _create_notification(
+    recipient,
+    category,
+    message,
+    *,
+    actor=None,
+    project=None,
+    target_url="",
+):
+    if recipient is None or (actor is not None and recipient.pk == actor.pk):
+        return None
+    return Notification.objects.create(
+        recipient=recipient,
+        actor=actor,
+        project=project,
+        category=category,
+        message=message[:255],
+        target_url=target_url[:255],
+    )
 
 
 def get_templates_for_picker():
@@ -429,11 +452,16 @@ def member_invitations(request):
         invitee=request.user,
         status=ProjectInvitation.Status.PENDING,
     ).select_related("project", "invited_by").order_by("-created_at")
+    notifications_qs = Notification.objects.filter(recipient=request.user)
+    notifications = notifications_qs.select_related("actor", "project")[:25]
+    unread_notifications_count = notifications_qs.filter(is_read=False).count()
     return render(
         request,
         "projects/member_invitations.html",
         {
             "pending_invitations": pending_invitations,
+            "notifications": notifications,
+            "unread_notifications_count": unread_notifications_count,
         },
     )
 
@@ -451,7 +479,9 @@ def respond_to_invitation(request, pk, response):
 
     with transaction.atomic():
         invitation = get_object_or_404(
-            ProjectInvitation.objects.select_for_update().select_related("project"),
+            ProjectInvitation.objects.select_for_update().select_related(
+                "project", "project__owner"
+            ),
             pk=pk,
             invitee=request.user,
             status=ProjectInvitation.Status.PENDING,
@@ -463,11 +493,27 @@ def respond_to_invitation(request, pk, response):
             )
             invitation.status = ProjectInvitation.Status.ACCEPTED
             message = f"You joined {invitation.project.name}."
+            notif_category = Notification.Category.INVITATION_ACCEPTED
+            notif_message = (
+                f'@{request.user.username} accepted your invitation to "{invitation.project.name}".'
+            )
         else:
             invitation.status = ProjectInvitation.Status.DECLINED
             message = f"You declined the invitation to {invitation.project.name}."
+            notif_category = Notification.Category.INVITATION_DECLINED
+            notif_message = (
+                f'@{request.user.username} declined your invitation to "{invitation.project.name}".'
+            )
         invitation.responded_at = timezone.now()
         invitation.save(update_fields=["status", "responded_at"])
+        _create_notification(
+            recipient=invitation.project.owner,
+            actor=request.user,
+            project=invitation.project,
+            category=notif_category,
+            message=notif_message,
+            target_url=reverse("owner_project_detail", args=[invitation.project_id]),
+        )
 
     messages.success(request, message)
     if response == "accept":
@@ -738,8 +784,17 @@ def owner_remove_member(request, project_pk, pk):
         pk=pk,
         project=project,
     )
-    username = membership.user.username
-    membership.delete()
+    removed_user = membership.user
+    username = removed_user.username
+    with transaction.atomic():
+        membership.delete()
+        _create_notification(
+            recipient=removed_user,
+            actor=request.user,
+            project=project,
+            category=Notification.Category.MEMBER_REMOVED,
+            message=f'You were removed from "{project.name}".',
+        )
     messages.success(request, f"Removed @{username} from the project.")
     return redirect("owner_project_detail", pk=project.pk)
 
@@ -862,6 +917,22 @@ def owner_create_task(request, project_pk, milestone_pk):
                 task.milestone = milestone
                 task.save()
                 form.save_assignments(task)
+                phase_url = reverse(
+                    "member_phase_detail", args=[project.pk, milestone.phase_id]
+                )
+                for task_assignment in task.assignments.select_related(
+                    "project_member__user"
+                ):
+                    _create_notification(
+                        recipient=task_assignment.project_member.user,
+                        actor=request.user,
+                        project=project,
+                        category=Notification.Category.TASK_ASSIGNED,
+                        message=(
+                            f'@{request.user.username} assigned you to "{task.title}" in {project.name}.'
+                        ),
+                        target_url=phase_url,
+                    )
             messages.success(request, "Task added successfully.")
             if next_target == "phase":
                 return redirect(
@@ -901,8 +972,28 @@ def owner_edit_task(request, project_pk, pk):
         form = TaskForm(request.POST, instance=task, project=project)
         if form.is_valid():
             with transaction.atomic():
+                previous_assignee_ids = set(
+                    task.assignments.values_list("project_member__user_id", flat=True)
+                )
                 form.save()
                 form.save_assignments(task)
+                phase_url = reverse(
+                    "member_phase_detail", args=[project.pk, task.milestone.phase_id]
+                )
+                new_assignments = task.assignments.exclude(
+                    project_member__user_id__in=previous_assignee_ids
+                ).select_related("project_member__user")
+                for task_assignment in new_assignments:
+                    _create_notification(
+                        recipient=task_assignment.project_member.user,
+                        actor=request.user,
+                        project=project,
+                        category=Notification.Category.TASK_ASSIGNED,
+                        message=(
+                            f'@{request.user.username} assigned you to "{task.title}" in {project.name}.'
+                        ),
+                        target_url=phase_url,
+                    )
             messages.success(request, "Task updated successfully.")
             if next_target == "phase":
                 return redirect(
@@ -967,13 +1058,40 @@ def member_update_task_status(request, pk):
             "task__milestone",
             "project_member",
             "project_member__project",
+            "project_member__project__owner",
         ),
         task_id=pk,
         project_member__user=request.user,
     )
+    previous_status = assignment.task.status
     form = MemberTaskStatusForm(request.POST, instance=assignment.task)
     if form.is_valid():
-        form.save()
+        with transaction.atomic():
+            form.save()
+            if assignment.task.status != previous_status:
+                project = assignment.project_member.project
+                if assignment.task.status == Task.Status.COMPLETED:
+                    notif_category = Notification.Category.TASK_COMPLETED
+                    notif_message = (
+                        f'@{request.user.username} completed "{assignment.task.title}" in {project.name}.'
+                    )
+                else:
+                    notif_category = Notification.Category.TASK_STATUS_UPDATED
+                    notif_message = (
+                        f'@{request.user.username} updated "{assignment.task.title}" to '
+                        f"{assignment.task.get_status_display()} in {project.name}."
+                    )
+                _create_notification(
+                    recipient=project.owner,
+                    actor=request.user,
+                    project=project,
+                    category=notif_category,
+                    message=notif_message,
+                    target_url=reverse(
+                        "owner_phase_detail",
+                        args=[project.pk, assignment.task.milestone.phase_id],
+                    ),
+                )
         messages.success(
             request,
             f'Updated "{assignment.task.title}" status to {assignment.task.get_status_display()}.',
@@ -1054,11 +1172,45 @@ def owner_inbox(request):
         .prefetch_related("assignments__project_member__user")
         .order_by("-updated_at")[:15]
     )
+    notifications_qs = Notification.objects.filter(recipient=request.user)
+    notifications = notifications_qs.select_related("actor", "project")[:25]
+    unread_notifications_count = notifications_qs.filter(is_read=False).count()
     return render(
         request,
         "projects/owner_inbox.html",
         {
             "pending_invitations": pending_invitations,
             "recent_completed_tasks": recent_completed_tasks,
+            "notifications": notifications,
+            "unread_notifications_count": unread_notifications_count,
         },
     )
+
+
+def _inbox_redirect(user):
+    if user.role == user.Role.OWNER:
+        return redirect("owner_inbox")
+    return redirect("member_invitations")
+
+
+@login_required
+@require_POST
+def mark_notification_read(request, pk):
+    notification = get_object_or_404(Notification, pk=pk, recipient=request.user)
+    if not notification.is_read:
+        notification.is_read = True
+        notification.read_at = timezone.now()
+        notification.save(update_fields=["is_read", "read_at"])
+    return _inbox_redirect(request.user)
+
+
+@login_required
+@require_POST
+def mark_all_notifications_read(request):
+    updated = Notification.objects.filter(
+        recipient=request.user,
+        is_read=False,
+    ).update(is_read=True, read_at=timezone.now())
+    if updated > 0:
+        messages.success(request, "All notifications marked as read.")
+    return _inbox_redirect(request.user)
