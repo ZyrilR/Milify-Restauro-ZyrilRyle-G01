@@ -3,7 +3,7 @@
 
 {% block title %}Log in to Milify{% endblock %}
 
-{% block content %}
+{% block body_shell %}
     <main class="account-layout">
         <aside class="account-aside">
             <a class="brand" href="{% url 'login' %}" aria-label="Milify"><img class="brand-logo" src="{% static 'images/milify-logo.png' %}" alt="">Milify</a>
@@ -34,4 +34,5 @@
             </div>
         </section>
     </main>
+    {% include "accounts/_auth_session_bar.html" %}
 {% endblock %}

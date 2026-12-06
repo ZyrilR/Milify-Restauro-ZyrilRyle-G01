@@ -20,7 +20,6 @@ from .forms import CustomUserCreationForm, MilifyAuthenticationForm, ProfileUpda
 class MilifyLoginView(LoginView):
     authentication_form = MilifyAuthenticationForm
     template_name = "registration/login.html"
-    redirect_authenticated_user = True
 
 
 class MilifyLogoutView(LogoutView):
@@ -39,11 +38,6 @@ class SignUpView(SuccessMessageMixin, CreateView):
     template_name = "registration/register.html"
     success_url = reverse_lazy("register")
     success_message = "Your account has been created successfully."
-
-    def dispatch(self, request, *args, **kwargs):
-        if request.user.is_authenticated:
-            return redirect("dashboard")
-        return super().dispatch(request, *args, **kwargs)
 
 
 @login_required

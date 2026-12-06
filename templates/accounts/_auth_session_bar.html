@@ -1,0 +1,18 @@
+{% if user.is_authenticated %}
+    <aside class="auth-session-bar" aria-label="Active session">
+        <a class="auth-session-profile" href="{% url 'profile' %}" title="View profile">
+            <span class="auth-session-avatar" aria-hidden="true">{{ user.full_name|default:user.username|slice:":1"|upper }}</span>
+            <span class="auth-session-meta">
+                <span class="auth-session-name">{{ user.full_name|default:user.username }}</span>
+                <span class="auth-session-role">{{ user.get_role_display }}</span>
+            </span>
+        </a>
+        <a class="button-link button-small auth-session-dashboard" href="{% url 'dashboard' %}">
+            <span>Dashboard</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+                <polyline points="12 5 19 12 12 19"></polyline>
+            </svg>
+        </a>
+    </aside>
+{% endif %}
