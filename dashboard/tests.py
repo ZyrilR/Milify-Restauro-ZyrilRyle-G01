@@ -119,6 +119,7 @@ class DashboardRoleTests(TestCase):
             (self.member, "member_dashboard"),
         ):
             with self.subTest(role=user.role):
+                self.client.logout()
                 response = self.client.post(
                     reverse("login"),
                     {"username": user.username, "password": self.password},

@@ -1,9 +1,7 @@
-from django.contrib.auth import views as auth_views
 from django.urls import path, reverse_lazy
 from django.views.generic import RedirectView
 
-from .forms import MilifyAuthenticationForm
-from .views import MilifyLogoutView, SignUpView, change_password, profile
+from .views import MilifyLoginView, MilifyLogoutView, SignUpView, change_password, profile
 
 
 urlpatterns = [
@@ -11,13 +9,6 @@ urlpatterns = [
     path("register/", SignUpView.as_view(), name="register"),
     path("profile/", profile, name="profile"),
     path("change-password/", change_password, name="change_password"),
-    path(
-        "login/",
-        auth_views.LoginView.as_view(
-            authentication_form=MilifyAuthenticationForm,
-            template_name="registration/login.html",
-        ),
-        name="login",
-    ),
+    path("login/", MilifyLoginView.as_view(), name="login"),
     path("logout/", MilifyLogoutView.as_view(), name="logout"),
 ]

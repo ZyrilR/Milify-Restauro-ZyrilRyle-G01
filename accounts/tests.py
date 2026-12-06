@@ -339,6 +339,43 @@ class AuthenticationTests(TestCase):
             f"{reverse('admin:login')}?next={reverse('admin:index')}",
         )
 
+    def test_authenticated_user_on_login_sees_session_bar_without_sidebar(self):
+        anon_resp = self.client.get(self.login_url)
+        self.assertEqual(anon_resp.status_code, 200)
+        self.assertNotContains(anon_resp, "auth-session-bar")
+
+        self.client.force_login(self.user)
+        response = self.client.get(self.login_url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, 'id="app-sidebar"')
+        self.assertContains(response, "auth-session-bar")
+        self.assertContains(response, self.user.full_name)
+        self.assertContains(response, reverse("profile"))
+        self.assertContains(response, reverse("dashboard"))
+
+    def test_authenticated_user_on_register_sees_session_bar_without_sidebar(self):
+        self.client.force_login(self.user)
+
+        response = self.client.get(reverse("register"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, 'id="app-sidebar"')
+        self.assertContains(response, "auth-session-bar")
+        self.assertContains(response, self.user.full_name)
+        self.assertContains(response, reverse("dashboard"))
+
+    def test_auth_and_authenticated_pages_disable_bfcache_storage(self):
+        for url in (self.login_url, reverse("register")):
+            resp = self.client.get(url)
+            self.assertIn("no-store", resp.headers.get("Cache-Control", ""))
+
+        self.client.force_login(self.user)
+        dash_resp = self.client.get(reverse("member_dashboard"))
+        self.assertEqual(dash_resp.status_code, 200)
+        self.assertIn("no-store", dash_resp.headers.get("Cache-Control", ""))
+        self.assertEqual(dash_resp.headers.get("Pragma"), "no-cache")
+
 
 class ProfileViewTests(TestCase):
     def setUp(self):
