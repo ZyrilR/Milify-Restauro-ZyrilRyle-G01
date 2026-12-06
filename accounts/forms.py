@@ -1,4 +1,5 @@
 from django import forms
+from django.contrib.auth import authenticate
 from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 
 from .models import CustomUser
@@ -7,8 +8,40 @@ from .models import CustomUser
 class MilifyAuthenticationForm(AuthenticationForm):
     error_messages = {
         **AuthenticationForm.error_messages,
-        "invalid_login": "Please enter a correct username and password.",
+        "invalid_login": "Please enter a correct username or email and password.",
     }
+
+    def __init__(self, request=None, *args, **kwargs):
+        super().__init__(request=request, *args, **kwargs)
+        self.fields["username"].label = "Username or email"
+        self.fields["username"].widget.attrs.update(
+            {
+                "placeholder": "Username or email",
+                "autocomplete": "username",
+            }
+        )
+
+    def clean(self):
+        identifier = (self.cleaned_data.get("username") or "").strip()
+        password = self.cleaned_data.get("password")
+
+        if identifier and password:
+            self.user_cache = authenticate(
+                self.request, username=identifier, password=password
+            )
+            if self.user_cache is None and "@" in identifier:
+                matched_user = CustomUser.objects.filter(email__iexact=identifier).first()
+                if matched_user is not None:
+                    self.user_cache = authenticate(
+                        self.request,
+                        username=matched_user.username,
+                        password=password,
+                    )
+            if self.user_cache is None:
+                raise self.get_invalid_login_error()
+            self.confirm_login_allowed(self.user_cache)
+
+        return self.cleaned_data
 
 
 class CustomUserCreationForm(UserCreationForm):

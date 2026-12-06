@@ -220,18 +220,36 @@ class AuthenticationTests(TestCase):
             target_status_code=200,
         )
 
-    def test_login_page_has_username_and_password_fields(self):
+    def test_login_page_has_username_or_email_and_password_toggle(self):
         response = self.client.get(self.login_url)
 
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, "registration/login.html")
         self.assertContains(response, 'name="username"')
         self.assertContains(response, 'name="password"')
+        self.assertContains(response, "Username or email")
+        self.assertContains(response, "data-password-toggle")
 
     def test_valid_login_redirects_to_main_dashboard(self):
         response = self.client.post(
             self.login_url,
             {"username": self.user.username, "password": self.password},
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("dashboard"),
+            fetch_redirect_response=False,
+        )
+        self.assertEqual(
+            self.client.session["_auth_user_id"],
+            str(self.user.pk),
+        )
+
+    def test_valid_login_with_email_case_insensitive_succeeds(self):
+        response = self.client.post(
+            self.login_url,
+            {"username": "EXISTING@Example.COM", "password": self.password},
         )
 
         self.assertRedirects(
@@ -251,7 +269,35 @@ class AuthenticationTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Please enter a correct username and password.")
+        self.assertContains(
+            response,
+            "Please enter a correct username or email and password.",
+        )
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_invalid_password_with_email_is_rejected(self):
+        response = self.client.post(
+            self.login_url,
+            {"username": self.user.email, "password": "incorrect"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response,
+            "Please enter a correct username or email and password.",
+        )
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_inactive_user_cannot_log_in_with_email(self):
+        self.user.is_active = False
+        self.user.save(update_fields=["is_active"])
+
+        response = self.client.post(
+            self.login_url,
+            {"username": self.user.email, "password": self.password},
+        )
+
+        self.assertEqual(response.status_code, 200)
         self.assertNotIn("_auth_user_id", self.client.session)
 
     def test_login_preserves_requested_destination(self):
