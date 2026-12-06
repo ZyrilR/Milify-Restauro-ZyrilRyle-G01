@@ -3206,6 +3206,56 @@ textarea:focus {
     font-weight: 650;
 }
 
+.password-input-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.password-input-wrap input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]) {
+    padding-right: 44px;
+}
+
+.password-toggle-btn {
+    position: absolute;
+    right: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    transition: color 150ms ease, background-color 150ms ease;
+}
+
+.password-toggle-btn:hover {
+    color: var(--ink);
+    background: var(--green-soft);
+}
+
+.password-toggle-btn:focus-visible {
+    outline: 2px solid var(--green);
+    outline-offset: 2px;
+    color: var(--green);
+}
+
+.password-toggle-btn .icon-eye-off {
+    display: none;
+}
+
+.password-toggle-btn.is-visible .icon-eye {
+    display: none;
+}
+
+.password-toggle-btn.is-visible .icon-eye-off {
+    display: block;
+}
+
 .invite-code-box {
     display: grid;
     gap: 12px;
