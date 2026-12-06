@@ -293,6 +293,39 @@ class AuthenticationTests(TestCase):
             f"{reverse('admin:login')}?next={reverse('admin:index')}",
         )
 
+    def test_authenticated_user_visiting_login_redirects_to_dashboard(self):
+        self.client.force_login(self.user)
+
+        response = self.client.get(self.login_url)
+
+        self.assertRedirects(
+            response,
+            reverse("dashboard"),
+            fetch_redirect_response=False,
+        )
+
+    def test_authenticated_user_visiting_register_redirects_to_dashboard(self):
+        self.client.force_login(self.user)
+
+        response = self.client.get(reverse("register"))
+
+        self.assertRedirects(
+            response,
+            reverse("dashboard"),
+            fetch_redirect_response=False,
+        )
+
+    def test_auth_and_authenticated_pages_disable_bfcache_storage(self):
+        for url in (self.login_url, reverse("register")):
+            resp = self.client.get(url)
+            self.assertIn("no-store", resp.headers.get("Cache-Control", ""))
+
+        self.client.force_login(self.user)
+        dash_resp = self.client.get(reverse("member_dashboard"))
+        self.assertEqual(dash_resp.status_code, 200)
+        self.assertIn("no-store", dash_resp.headers.get("Cache-Control", ""))
+        self.assertEqual(dash_resp.headers.get("Pragma"), "no-cache")
+
 
 class ProfileViewTests(TestCase):
     def setUp(self):
