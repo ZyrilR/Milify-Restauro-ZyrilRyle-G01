@@ -2,13 +2,24 @@ from django.contrib import messages
 from django.contrib.auth import update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import PasswordChangeForm
-from django.contrib.auth.views import LogoutView
+from django.contrib.auth.views import LoginView, LogoutView
 from django.contrib.messages.views import SuccessMessageMixin
 from django.shortcuts import redirect, render
 from django.urls import reverse_lazy
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import cache_control
 from django.views.generic import CreateView
 
-from .forms import CustomUserCreationForm, ProfileUpdateForm
+from .forms import CustomUserCreationForm, MilifyAuthenticationForm, ProfileUpdateForm
+
+
+@method_decorator(
+    cache_control(no_store=True, no_cache=True, must_revalidate=True, max_age=0),
+    name="dispatch",
+)
+class MilifyLoginView(LoginView):
+    authentication_form = MilifyAuthenticationForm
+    template_name = "registration/login.html"
 
 
 class MilifyLogoutView(LogoutView):
@@ -18,6 +29,10 @@ class MilifyLogoutView(LogoutView):
         return response
 
 
+@method_decorator(
+    cache_control(no_store=True, no_cache=True, must_revalidate=True, max_age=0),
+    name="dispatch",
+)
 class SignUpView(SuccessMessageMixin, CreateView):
     form_class = CustomUserCreationForm
     template_name = "registration/register.html"

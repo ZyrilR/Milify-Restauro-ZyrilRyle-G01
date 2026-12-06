@@ -1916,7 +1916,8 @@ class TaskAndAssignmentViewTests(TestCase):
 
         self.client.force_login(self.assigned_member)
         dash = self.client.get(reverse("member_dashboard"))
-        self.assertContains(dash, "My assigned tasks")
+        self.assertNotContains(dash, "My assigned tasks")
+        self.assertContains(dash, "My tasks due")
         self.assertContains(dash, "Implement views")
 
         dash_update = self.client.post(
