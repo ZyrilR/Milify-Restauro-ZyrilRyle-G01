@@ -3210,15 +3210,46 @@ textarea:focus {
     position: relative;
     display: flex;
     align-items: center;
+    min-height: 44px;
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    background: var(--status-neutral-bg);
+    transition: border-color 150ms ease, background-color 150ms ease, outline-color 150ms ease;
+}
+
+.password-input-wrap:focus-within {
+    border-color: transparent;
+    outline: 2px solid var(--green);
+    outline-offset: 2px;
 }
 
 .password-input-wrap input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]) {
-    padding-right: 44px;
+    flex: 1 1 auto;
+    width: 100%;
+    min-height: 42px;
+    padding: 9px 46px 9px 14px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    box-shadow: none;
+    outline: none;
+}
+
+.password-input-wrap input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):focus {
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    outline: none;
+}
+
+.password-input-wrap input[type="password"]::-ms-reveal,
+.password-input-wrap input[type="password"]::-ms-clear {
+    display: none;
 }
 
 .password-toggle-btn {
     position: absolute;
-    right: 6px;
+    right: 7px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -3226,21 +3257,21 @@ textarea:focus {
     height: 32px;
     padding: 0;
     border: 0;
-    border-radius: var(--radius-sm);
+    border-radius: 7px;
     background: transparent;
-    color: var(--muted);
+    color: var(--ink);
     cursor: pointer;
     transition: color 150ms ease, background-color 150ms ease;
 }
 
 .password-toggle-btn:hover {
-    color: var(--ink);
-    background: var(--green-soft);
+    color: var(--green-dark);
+    background: var(--green-pale);
 }
 
 .password-toggle-btn:focus-visible {
     outline: 2px solid var(--green);
-    outline-offset: 2px;
+    outline-offset: 1px;
     color: var(--green);
 }
 
