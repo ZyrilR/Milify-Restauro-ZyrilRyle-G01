@@ -16,12 +16,59 @@
         <div class="page-header">
             <div>
                 <h1 id="owner-inbox-title">Inbox</h1>
-                <p class="intro">Track completed teammate tasks and pending invitations across your projects.</p>
+                <p class="intro">Review notifications, completed teammate tasks, and pending invitations across your projects.</p>
             </div>
         </div>
         {% for message in messages %}
             <p class="message{% if 'error' in message.tags %} error{% endif %}" role="{% if 'error' in message.tags %}alert{% else %}status{% endif %}">{{ message }}</p>
         {% endfor %}
+        <section class="panel" aria-labelledby="owner-notifications-title">
+            <div class="notification-panel-head">
+                <div class="inline-actions">
+                    <h2 class="panel-heading" id="owner-notifications-title">Notifications</h2>
+                    {% if unread_notifications_count %}
+                        <span class="template-pill">{{ unread_notifications_count }} unread</span>
+                    {% endif %}
+                </div>
+                {% if unread_notifications_count %}
+                    <form method="post" action="{% url 'mark_all_notifications_read' %}">
+                        {% csrf_token %}
+                        <button class="button-link button-secondary button-small" type="submit">Mark all as read</button>
+                    </form>
+                {% endif %}
+            </div>
+            {% if notifications %}
+                <ul class="notification-list">
+                    {% for notification in notifications %}
+                        <li class="notification-item{% if not notification.is_read %} is-unread{% endif %}">
+                            <div class="notification-body">
+                                <div class="notification-title-row">
+                                    {% if not notification.is_read %}<span class="notification-dot" aria-label="Unread"></span>{% endif %}
+                                    <span class="template-pill">{{ notification.get_category_display }}</span>
+                                    <span class="notification-meta">{{ notification.created_at|date:"M j, Y · g:i A" }}</span>
+                                </div>
+                                <p class="notification-message wrap-text">{{ notification.message }}</p>
+                            </div>
+                            <div class="inline-actions">
+                                {% if notification.target_url %}
+                                    <a class="button-link button-secondary button-small" href="{{ notification.target_url }}">Open</a>
+                                {% endif %}
+                                {% if not notification.is_read %}
+                                    <form method="post" action="{% url 'mark_notification_read' notification.pk %}">
+                                        {% csrf_token %}
+                                        <button class="submit button-small" type="submit">Mark read</button>
+                                    </form>
+                                {% endif %}
+                            </div>
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <div class="empty-state">
+                    <p>No notifications yet.</p>
+                </div>
+            {% endif %}
+        </section>
         <section class="panel" aria-labelledby="recent-completions-title">
             <h2 class="panel-heading" id="recent-completions-title">Recent task completions</h2>
             {% if recent_completed_tasks %}

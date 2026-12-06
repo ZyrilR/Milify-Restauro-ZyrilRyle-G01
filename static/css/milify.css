@@ -703,6 +703,77 @@ h3 {
     font-variant-numeric: tabular-nums;
 }
 
+.notification-panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+}
+
+.notification-panel-head .panel-heading {
+    margin-bottom: 0;
+}
+
+.notification-list {
+    display: grid;
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.notification-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--paper);
+}
+
+.notification-item.is-unread {
+    border-color: var(--green-border);
+    background: var(--green-pale);
+}
+
+.notification-body {
+    flex: 1 1 320px;
+    min-width: 0;
+}
+
+.notification-title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+}
+
+.notification-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--green);
+    flex-shrink: 0;
+}
+
+.notification-meta {
+    color: var(--muted);
+    font-size: 0.8125rem;
+}
+
+.notification-message {
+    margin: 0;
+    color: var(--ink);
+    font-size: 0.9375rem;
+    font-weight: 500;
+}
+
 .user-identity {
     display: inline-flex;
     align-items: center;

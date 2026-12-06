@@ -22,7 +22,7 @@ from django.views.generic import RedirectView
 
 
 def favicon_redirect(request):
-    return redirect(staticfiles_storage.url("images/milify-logo.png"), permanent=True)
+    return redirect(staticfiles_storage.url("images/milify-favicon.png"), permanent=True)
 
 
 urlpatterns = [

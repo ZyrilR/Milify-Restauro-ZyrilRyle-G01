@@ -547,3 +547,83 @@ class TaskAssignment(models.Model):
 
     def __str__(self):
         return f"{self.task.title} -> {self.project_member.user}"
+
+
+class Notification(models.Model):
+    class Category(models.TextChoices):
+        TASK_ASSIGNED = "TASK_ASSIGNED", "Task assigned"
+        TASK_COMPLETED = "TASK_COMPLETED", "Task completed"
+        TASK_STATUS_UPDATED = "TASK_STATUS_UPDATED", "Task status updated"
+        INVITATION_ACCEPTED = "INVITATION_ACCEPTED", "Invitation accepted"
+        INVITATION_DECLINED = "INVITATION_DECLINED", "Invitation declined"
+        MEMBER_REMOVED = "MEMBER_REMOVED", "Removed from project"
+
+    notification_id = models.BigAutoField(primary_key=True)
+    recipient = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="notifications",
+    )
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="triggered_notifications",
+    )
+    project = models.ForeignKey(
+        Project,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="notifications",
+    )
+    category = models.CharField(
+        max_length=25,
+        choices=Category.choices,
+    )
+    message = models.CharField(max_length=255)
+    target_url = models.CharField(max_length=255, blank=True)
+    is_read = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    read_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-notification_id"]
+        indexes = [
+            models.Index(
+                fields=["recipient", "is_read", "-created_at"],
+                name="notif_recipient_read_idx",
+            ),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=GreaterThan(Trim("message"), Value("")),
+                name="notification_message_not_blank",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    category__in=[
+                        "TASK_ASSIGNED",
+                        "TASK_COMPLETED",
+                        "TASK_STATUS_UPDATED",
+                        "INVITATION_ACCEPTED",
+                        "INVITATION_DECLINED",
+                        "MEMBER_REMOVED",
+                    ]
+                ),
+                name="notification_category_valid",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.message and not self.message.strip():
+            raise ValidationError({"message": "Notification message cannot be blank."})
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.recipient} - {self.get_category_display()}"

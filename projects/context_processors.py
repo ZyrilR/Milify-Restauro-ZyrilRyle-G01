@@ -1,4 +1,4 @@
-from .models import Project, ProjectInvitation
+from .models import Notification, Project, ProjectInvitation
 
 PROJECT_DETAIL_PK_ROUTES = {
     "owner_project_detail",
@@ -29,6 +29,10 @@ def workspace_navigation(request):
                 active_project_id = None
 
     query = request.GET.get("q", "").strip()
+    unread_notifications_count = Notification.objects.filter(
+        recipient=user,
+        is_read=False,
+    ).count()
 
     if user.role == user.Role.OWNER:
         projects_qs = (
@@ -56,11 +60,14 @@ def workspace_navigation(request):
             status=ProjectInvitation.Status.PENDING,
         ).count()
 
+    inbox_badge_count = pending_invitations_count + unread_notifications_count
+
     return {
         "nav_projects": nav_projects,
         "nav_project_url_name": nav_project_url_name,
         "active_project_id": active_project_id,
         "pending_invitations_count": pending_invitations_count,
-        "inbox_badge_count": pending_invitations_count,
+        "unread_notifications_count": unread_notifications_count,
+        "inbox_badge_count": inbox_badge_count,
         "current_url_name": url_name,
     }
