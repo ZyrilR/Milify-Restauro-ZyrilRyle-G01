@@ -6,11 +6,11 @@ from django.utils import timezone
 
 from projects.models import (
     Project,
-    ProjectTemplate,
     Task,
     TaskAssignment,
 )
 from projects.progress import build_project_progress_map
+from projects.views import get_templates_for_picker
 
 
 def _flag_due(items, attr, today):
@@ -120,7 +120,7 @@ def owner_dashboard(request):
             "projects": projects,
             "project_query": project_query,
             "workspace_overview": _build_owner_overview(request.user),
-            "templates": ProjectTemplate.objects.prefetch_related("phases"),
+            "templates": get_templates_for_picker(),
         },
     )
 

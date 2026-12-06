@@ -86,6 +86,110 @@ class TemplatePhase(models.Model):
         return f"{self.template.name} - {self.sequence_order}. {self.name}"
 
 
+class TemplateMilestone(models.Model):
+    template_milestone_id = models.BigAutoField(primary_key=True)
+    template_phase = models.ForeignKey(
+        TemplatePhase,
+        on_delete=models.CASCADE,
+        related_name="milestones",
+    )
+    name = models.CharField(max_length=150)
+    description = models.TextField(blank=True)
+    sequence_order = models.PositiveIntegerField()
+
+    class Meta:
+        ordering = ["sequence_order", "template_milestone_id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=GreaterThan(Trim("name"), Value("")),
+                name="template_milestone_name_not_blank",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(sequence_order__gte=1),
+                name="template_milestone_sequence_order_gte_1",
+            ),
+            models.UniqueConstraint(
+                fields=["template_phase", "sequence_order"],
+                name="unique_template_milestone_order",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.name and not self.name.strip():
+            raise ValidationError({"name": "Template milestone name cannot be blank."})
+        if self.sequence_order is not None and self.sequence_order < 1:
+            raise ValidationError(
+                {"sequence_order": "Sequence order must be at least 1."}
+            )
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.template_phase} - {self.sequence_order}. {self.name}"
+
+
+class TemplateTask(models.Model):
+    class Priority(models.TextChoices):
+        LOW = "LOW", "Low"
+        MEDIUM = "MEDIUM", "Medium"
+        HIGH = "HIGH", "High"
+
+    template_task_id = models.BigAutoField(primary_key=True)
+    template_milestone = models.ForeignKey(
+        TemplateMilestone,
+        on_delete=models.CASCADE,
+        related_name="tasks",
+    )
+    title = models.CharField(max_length=150)
+    description = models.TextField(blank=True)
+    priority = models.CharField(
+        max_length=10,
+        choices=Priority.choices,
+        default=Priority.MEDIUM,
+    )
+    sequence_order = models.PositiveIntegerField()
+
+    class Meta:
+        ordering = ["sequence_order", "template_task_id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=GreaterThan(Trim("title"), Value("")),
+                name="template_task_title_not_blank",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(priority__in=["LOW", "MEDIUM", "HIGH"]),
+                name="template_task_priority_valid",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(sequence_order__gte=1),
+                name="template_task_sequence_order_gte_1",
+            ),
+            models.UniqueConstraint(
+                fields=["template_milestone", "sequence_order"],
+                name="unique_template_task_order",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.title and not self.title.strip():
+            raise ValidationError({"title": "Template task title cannot be blank."})
+        if self.sequence_order is not None and self.sequence_order < 1:
+            raise ValidationError(
+                {"sequence_order": "Sequence order must be at least 1."}
+            )
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.template_milestone.name} - {self.title}"
+
+
 class Project(models.Model):
     project_id = models.BigAutoField(primary_key=True)
     owner = models.ForeignKey(

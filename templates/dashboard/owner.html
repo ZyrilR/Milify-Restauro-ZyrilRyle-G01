@@ -147,7 +147,7 @@
             <div class="modal-header">
                 <div>
                     <h2 id="create-project-modal-title">Create project</h2>
-                    <p class="project-date">Set up a workspace and optionally start from a predefined phase template.</p>
+                    <p class="project-date">Set up a workspace and optionally start from a predefined phase, milestone, and task template.</p>
                 </div>
                 <button type="button" class="icon-btn" data-dialog-close aria-label="Close create project dialog" title="Close">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -183,11 +183,14 @@
                                     <div class="template-option-head">
                                         <input type="radio" name="template" value="{{ template.pk }}">
                                         <strong>{{ template.name }}</strong>
-                                        {% with template_phases=template.phases.all %}
-                                            <span class="template-pill">{{ template_phases|length }} phase{{ template_phases|length|pluralize }}</span>
-                                        {% endwith %}
+                                        <span class="template-pill">{{ template.phase_count }} phase{{ template.phase_count|pluralize }}</span>
                                     </div>
                                     {% if template.description %}<p class="template-option-desc">{{ template.description }}</p>{% endif %}
+                                    {% if template.milestone_count or template.task_count %}
+                                        <p class="template-starter-meta">
+                                            {{ template.milestone_count }} starter milestone{{ template.milestone_count|pluralize }} &middot; {{ template.task_count }} task{{ template.task_count|pluralize }}
+                                        </p>
+                                    {% endif %}
                                     {% with template_phases=template.phases.all %}
                                         {% if template_phases %}
                                             <ol class="template-phase-preview">
