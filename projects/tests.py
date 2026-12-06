@@ -21,7 +21,9 @@ from .models import (
     ProjectTemplate,
     Task,
     TaskAssignment,
+    TemplateMilestone,
     TemplatePhase,
+    TemplateTask,
 )
 
 
@@ -1359,6 +1361,14 @@ class ProjectTemplateModelTests(TestCase):
             self.assertEqual(template.phases.count(), 5)
             orders = list(template.phases.values_list("sequence_order", flat=True))
             self.assertEqual(orders, [1, 2, 3, 4, 5])
+            milestones = TemplateMilestone.objects.filter(template_phase__template=template)
+            tasks = TemplateTask.objects.filter(template_milestone__template_phase__template=template)
+            self.assertEqual(milestones.count(), 6)
+            self.assertEqual(tasks.count(), 15)
+            for phase in template.phases.all():
+                self.assertGreaterEqual(phase.milestones.count(), 1)
+                for tm in phase.milestones.all():
+                    self.assertGreaterEqual(tm.tasks.count(), 2)
 
     def test_template_name_must_be_unique_and_non_blank(self):
         with self.assertRaises(ValidationError):
@@ -1432,6 +1442,83 @@ class ProjectTemplateModelTests(TestCase):
         self.assertFalse(TemplatePhase.objects.filter(pk=template_phase.pk).exists())
         self.assertTrue(ProjectPhase.objects.filter(pk=project_phase.pk).exists())
 
+    def test_template_milestone_and_task_rules_are_enforced(self):
+        template = ProjectTemplate.objects.create(name="CLI Tool")
+        t_phase = TemplatePhase.objects.create(
+            template=template,
+            name="Design",
+            sequence_order=1,
+        )
+
+        with self.assertRaises(ValidationError):
+            TemplateMilestone.objects.create(
+                template_phase=t_phase,
+                name="   ",
+                sequence_order=1,
+            )
+
+        with self.assertRaises(ValidationError):
+            TemplateMilestone.objects.create(
+                template_phase=t_phase,
+                name="Zero Milestone",
+                sequence_order=0,
+            )
+
+        t_milestone = TemplateMilestone.objects.create(
+            template_phase=t_phase,
+            name="Command Spec",
+            sequence_order=1,
+        )
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                TemplateMilestone.objects.bulk_create(
+                    [
+                        TemplateMilestone(
+                            template_phase=t_phase,
+                            name="Duplicate Order",
+                            sequence_order=1,
+                        )
+                    ]
+                )
+
+        with self.assertRaises(ValidationError):
+            TemplateTask.objects.create(
+                template_milestone=t_milestone,
+                title="   ",
+                sequence_order=1,
+            )
+
+        with self.assertRaises(ValidationError):
+            TemplateTask.objects.create(
+                template_milestone=t_milestone,
+                title="Invalid Priority",
+                priority="URGENT",
+                sequence_order=1,
+            )
+
+        t_task = TemplateTask.objects.create(
+            template_milestone=t_milestone,
+            title="Write parser tests",
+            priority=TemplateTask.Priority.HIGH,
+            sequence_order=1,
+        )
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                TemplateTask.objects.bulk_create(
+                    [
+                        TemplateTask(
+                            template_milestone=t_milestone,
+                            title="Duplicate Task Order",
+                            priority=TemplateTask.Priority.LOW,
+                            sequence_order=1,
+                        )
+                    ]
+                )
+
+        t_phase.delete()
+        self.assertFalse(TemplateMilestone.objects.filter(pk=t_milestone.pk).exists())
+        self.assertFalse(TemplateTask.objects.filter(pk=t_task.pk).exists())
+
 
 class ProjectTemplateViewTests(TestCase):
     def setUp(self):
@@ -1472,6 +1559,29 @@ class ProjectTemplateViewTests(TestCase):
         )
         self.assertEqual(project.template, template)
         self.assertEqual(project.phases.count(), 5)
+        self.assertEqual(Milestone.objects.filter(phase__project=project).count(), 6)
+        self.assertEqual(Task.objects.filter(milestone__phase__project=project).count(), 15)
+        self.assertFalse(
+            Milestone.objects.filter(phase__project=project)
+            .exclude(status=Milestone.Status.NOT_STARTED)
+            .exists()
+        )
+        self.assertFalse(
+            Task.objects.filter(milestone__phase__project=project)
+            .exclude(status=Task.Status.TO_DO)
+            .exists()
+        )
+        self.assertFalse(
+            Milestone.objects.filter(phase__project=project, due_date__isnull=False).exists()
+        )
+        self.assertFalse(
+            Task.objects.filter(milestone__phase__project=project, deadline__isnull=False).exists()
+        )
+        first_task = Task.objects.get(
+            milestone__phase__project=project,
+            title="Define user roles and permissions",
+        )
+        self.assertEqual(first_task.priority, Task.Priority.HIGH)
         self.assertContains(response, "Web Application")
         self.assertContains(response, "1. Planning &amp; Requirements")
         self.assertContains(response, "5. Deployment")
@@ -1504,7 +1614,22 @@ class ProjectTemplateViewTests(TestCase):
         )
         self.assertIsNone(project.template)
         self.assertEqual(project.phases.count(), 0)
+        self.assertEqual(Milestone.objects.filter(phase__project=project).count(), 0)
+        self.assertEqual(Task.objects.filter(milestone__phase__project=project).count(), 0)
         self.assertContains(response, "None (Custom)")
+
+    def test_template_picker_displays_starter_milestone_and_task_counts(self):
+        self.client.force_login(self.owner)
+
+        dashboard_response = self.client.get(reverse("owner_dashboard"))
+        self.assertEqual(dashboard_response.status_code, 200)
+        self.assertContains(dashboard_response, "6 starter milestones")
+        self.assertContains(dashboard_response, "15 tasks")
+
+        create_get_response = self.client.get(reverse("owner_create_project"))
+        self.assertEqual(create_get_response.status_code, 200)
+        self.assertContains(create_get_response, "6 starter milestones")
+        self.assertContains(create_get_response, "15 tasks")
 
     def test_editing_project_keeps_template_and_does_not_overwrite_phases(self):
         template = ProjectTemplate.objects.get(name="API / Backend Service")
@@ -2527,8 +2652,8 @@ class SDDComplianceAndLifecycleTests(TestCase):
         self.assertEqual(member_report.status_code, 200)
         summary = member_report.context["report"]["summary"]
         self.assertEqual(summary["completed_tasks"], 1)
-        self.assertEqual(summary["total_tasks"], 1)
-        self.assertEqual(summary["task_percent"], 100)
+        self.assertEqual(summary["total_tasks"], 16)
+        self.assertEqual(summary["task_percent"], 6)
         self.assertEqual(member_report.context["report"]["upcoming_tasks"], [])
 
         # 8. Log in as Owner, complete milestone, verify report, then delete project (BR-18)
@@ -2547,8 +2672,10 @@ class SDDComplianceAndLifecycleTests(TestCase):
             reverse("project_progress_report", args=[project.pk])
         )
         owner_summary = owner_report.context["report"]["summary"]
-        self.assertEqual(owner_summary["milestone_percent"], 100)
-        self.assertEqual(owner_summary["task_percent"], 100)
+        self.assertEqual(owner_summary["total_milestones"], 7)
+        self.assertEqual(owner_summary["completed_milestones"], 1)
+        self.assertEqual(owner_summary["milestone_percent"], 14)
+        self.assertEqual(owner_summary["task_percent"], 6)
 
         project_id = project.pk
         delete_resp = self.client.post(reverse("owner_delete_project", args=[project_id]))

@@ -55,11 +55,16 @@
         {% if not project and templates %}
             <section class="panel" aria-labelledby="templates-overview-title">
                 <h2 id="templates-overview-title">Predefined templates</h2>
-                <p class="intro mb-md">Choose a template above to automatically set up these starting phases.</p>
+                <p class="intro mb-md">Choose a template above to automatically set up these starting phases, milestones, and tasks.</p>
                 {% for template in templates %}
                     <article class="phase-card">
                         <h3>{{ template.name }}</h3>
                         {% if template.description %}<p class="project-description">{{ template.description }}</p>{% endif %}
+                        <p class="template-starter-meta mt-sm">
+                            {{ template.phase_count }} phase{{ template.phase_count|pluralize }}
+                            &middot; {{ template.milestone_count }} starter milestone{{ template.milestone_count|pluralize }}
+                            &middot; {{ template.task_count }} task{{ template.task_count|pluralize }}
+                        </p>
                         {% with template_phases=template.phases.all %}
                             {% if template_phases %}
                                 <p class="project-date wrap-text mt-sm">

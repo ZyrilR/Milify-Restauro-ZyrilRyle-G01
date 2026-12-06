@@ -1748,6 +1748,13 @@ dialog.modal-dialog::backdrop {
     line-height: 1.45;
 }
 
+.template-starter-meta {
+    margin: 0;
+    color: var(--green-dark);
+    font-size: 0.78125rem;
+    font-weight: 600;
+}
+
 .template-phase-preview {
     display: flex;
     flex-wrap: wrap;

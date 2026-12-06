@@ -8,6 +8,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import Count
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -52,6 +53,18 @@ def _record_failed_invite_code_attempt(user_id):
     return attempts
 
 
+def get_templates_for_picker():
+    return (
+        ProjectTemplate.objects.prefetch_related("phases__milestones__tasks")
+        .annotate(
+            phase_count=Count("phases", distinct=True),
+            milestone_count=Count("phases__milestones", distinct=True),
+            task_count=Count("phases__milestones__tasks", distinct=True),
+        )
+        .order_by("name")
+    )
+
+
 @login_required
 def owner_create_project(request):
     if request.user.role != request.user.Role.OWNER:
@@ -66,19 +79,37 @@ def owner_create_project(request):
                 project.owner = request.user
                 project.save()
                 if project.template is not None:
-                    for template_phase in project.template.phases.all():
-                        ProjectPhase.objects.create(
+                    template_phases = project.template.phases.prefetch_related(
+                        "milestones__tasks"
+                    )
+                    for template_phase in template_phases:
+                        phase = ProjectPhase.objects.create(
                             project=project,
                             name=template_phase.name,
                             description=template_phase.description,
                             sequence_order=template_phase.sequence_order,
                         )
+                        for template_milestone in template_phase.milestones.all():
+                            milestone = Milestone.objects.create(
+                                phase=phase,
+                                name=template_milestone.name,
+                                description=template_milestone.description,
+                                status=Milestone.Status.NOT_STARTED,
+                            )
+                            for template_task in template_milestone.tasks.all():
+                                Task.objects.create(
+                                    milestone=milestone,
+                                    title=template_task.title,
+                                    description=template_task.description,
+                                    priority=template_task.priority,
+                                    status=Task.Status.TO_DO,
+                                )
             messages.success(request, "Project created successfully.")
             return redirect("owner_project_detail", pk=project.pk)
     else:
         form = ProjectCreateForm()
 
-    templates = ProjectTemplate.objects.prefetch_related("phases")
+    templates = get_templates_for_picker()
     return render(
         request,
         "projects/project_form.html",
